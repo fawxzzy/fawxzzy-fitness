@@ -41,8 +41,14 @@ import {
 } from "@/lib/progression-events";
 import type { RoutineDayExerciseRow } from "@/types/db";
 import { toPlainActionError } from "@/app/routines/routine-copy";
-import { EXERCISE_TIMER_UNAVAILABLE_MESSAGE, logAddExerciseFailure } from "@/lib/add-exercise-error-copy";
-import { isMissingRoutineDayExerciseTimerColumnError, parseRoutineDayExerciseTimerFormValues } from "@/lib/routine-day-exercise-timer";
+import { EXERCISE_TIMER_EDIT_UNAVAILABLE_MESSAGE, EXERCISE_TIMER_UNAVAILABLE_MESSAGE, logAddExerciseFailure } from "@/lib/add-exercise-error-copy";
+import {
+  hasRoutineDayExerciseTimerColumns,
+  isMissingRoutineDayExerciseTimerColumnError,
+  omitRoutineDayExerciseTimerColumns,
+  parseRoutineDayExerciseTimerFormValues,
+  parseRoutineDayExerciseTimerUpdateValues,
+} from "@/lib/routine-day-exercise-timer";
 
 // Database/driver messages never reach the in-flow notice; see routine-copy.ts.
 const DAY_ACTION_FALLBACK_ERROR = "Could not save the day. Try again.";
@@ -883,6 +889,12 @@ export async function updateRoutineDayExerciseAction(formData: FormData): Promis
   if (!parsedPayload.ok) {
     return { ok: false, error: parsedPayload.error };
   }
+  // Exercise Timer setup (2026-12-11): only touched when the edit form showed the setup; Off writes Off explicitly.
+  const timerUpdate = parseRoutineDayExerciseTimerUpdateValues(formData);
+  if (!timerUpdate.ok) {
+    return { ok: false, error: timerUpdate.error };
+  }
+  const timerTurnedOn = timerUpdate.values?.exercise_timer_enabled === true;
   const { data: existingExerciseRow, error: existingExerciseError } = await supabase
     .from("routine_day_exercises")
     .select(ROUTINE_DAY_EXERCISE_PROGRESS_EVENT_SELECT)
@@ -903,21 +915,31 @@ export async function updateRoutineDayExerciseAction(formData: FormData): Promis
   } as RoutineDayExerciseRow;
   const nextTarget = buildProgressionReviewTargetPlan(updatedExercise);
 
-  let { error } = await supabase
+  let rowPayload: Record<string, unknown> = { ...parsedPayload.payload, ...(timerUpdate.values ?? {}) };
+  const updateRow = (payload: Record<string, unknown>) => supabase
     .from("routine_day_exercises")
-    .update(parsedPayload.payload)
+    .update(payload as never)
     .eq("id", exerciseRowId)
     .eq("routine_day_id", routineDayId)
     .eq("user_id", user.id);
+  let { error } = await updateRow(rowPayload);
 
-  if (error && isMissingProgressionPlaybookColumnError(error) && !selectedProgressionPlaybook(parsedPayload.payload)) {
-    const fallback = await supabase
-      .from("routine_day_exercises")
-      .update(omitProgressionPlaybookColumns(parsedPayload.payload))
-      .eq("id", exerciseRowId)
-      .eq("routine_day_id", routineDayId)
-      .eq("user_id", user.id);
-    error = fallback.error;
+  // Older databases: retry without the timer columns (timer Off only) and/or the progression columns (no
+  // progression selected only), each at most once. A timer turned On, or a progression selected, cannot be dropped.
+  for (let attempt = 0; attempt < 2 && error; attempt += 1) {
+    if (isMissingRoutineDayExerciseTimerColumnError(error) && !timerTurnedOn && hasRoutineDayExerciseTimerColumns(rowPayload)) {
+      rowPayload = omitRoutineDayExerciseTimerColumns(rowPayload);
+    } else if (isMissingProgressionPlaybookColumnError(error) && !selectedProgressionPlaybook(parsedPayload.payload)) {
+      rowPayload = omitProgressionPlaybookColumns(rowPayload);
+    } else {
+      break;
+    }
+    ({ error } = await updateRow(rowPayload));
+  }
+
+  if (error && isMissingRoutineDayExerciseTimerColumnError(error) && timerTurnedOn) {
+    logAddExerciseFailure("exercise timer columns missing (edit)", error);
+    return { ok: false, error: EXERCISE_TIMER_EDIT_UNAVAILABLE_MESSAGE };
   }
 
   if (error && isMissingProgressionPlaybookColumnError(error) && selectedProgressionPlaybook(parsedPayload.payload)) {
@@ -960,9 +982,12 @@ export async function updateRoutineDayExerciseAction(formData: FormData): Promis
         return { ok: false, error: toPlainActionError(templateExerciseUpdate.error, DAY_ACTION_FALLBACK_ERROR) };
       }
 
+      // The plan row has no timer columns, so the shared setup lives on the linked planned rows: carry the timer
+      // setup this update actually wrote (none when the form did not post it or the columns do not exist yet).
+      const appliedTimerValues = hasRoutineDayExerciseTimerColumns(rowPayload) ? (timerUpdate.values ?? {}) : {};
       const linkedExerciseUpdate = await supabase
         .from("routine_day_exercises")
-        .update(parsedPayload.payload)
+        .update({ ...parsedPayload.payload, ...appliedTimerValues } as never)
         .eq("workout_plan_template_exercise_id", existingExercise.workout_plan_template_exercise_id)
         .eq("user_id", user.id);
 

@@ -101,3 +101,130 @@ export function isMissingRoutineDayExerciseTimerColumnError(error: SupabaseLikeE
 export function resolveRoutineDayExerciseTimerSupport(probe: { error: SupabaseLikeError | null }): boolean {
   return !probe.error;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Copies (2026-12-11 follow-up): every code path that copies planned rows (duplicate routine, duplicate day,
+// populate day, plan-linked clones) carries the timer setup. The registry of copy sites and the contract test that
+// guards them: src/lib/routine-day-exercise-copy-sites.ts + tests/routine-day-exercise-timer-copy.contract.test.ts.
+
+/** Column list for selects that read planned rows in order to copy them. */
+export const ROUTINE_DAY_EXERCISE_TIMER_SELECT = ROUTINE_DAY_EXERCISE_TIMER_COLUMNS.join(", ");
+
+export type RoutineDayExerciseTimerCopySource = {
+  exercise_timer_enabled?: unknown;
+  exercise_timer_mode?: unknown;
+  exercise_timer_target_seconds?: unknown;
+} | null | undefined;
+
+/**
+ * The timer setup to write on a copy of `source`. A row with the timer Off (or a row read before the migration,
+ * which has no timer fields at all) gives no values, so the copy insert names no timer column and the column
+ * default (Off) applies: the same "only name the columns when On" rule the add flow follows.
+ */
+export function pickRoutineDayExerciseTimerCopyValues(
+  source: RoutineDayExerciseTimerCopySource,
+): Record<string, never> | RoutineDayExerciseTimerValues {
+  if (!source || source.exercise_timer_enabled !== true) {
+    return {};
+  }
+  const mode = source.exercise_timer_mode;
+  if (mode !== "count_up" && mode !== "countdown") {
+    return {};
+  }
+  const target = source.exercise_timer_target_seconds;
+  return {
+    exercise_timer_enabled: true,
+    exercise_timer_mode: mode,
+    exercise_timer_target_seconds: typeof target === "number" && Number.isInteger(target) ? target : null,
+  };
+}
+
+/** True when picked/parsed timer values describe a timer that is On (the `{}` "Off" result is not). */
+export function isRoutineDayExerciseTimerOn(
+  values: Record<string, never> | RoutineDayExerciseTimerValues,
+): values is RoutineDayExerciseTimerValues {
+  return (values as Partial<RoutineDayExerciseTimerValues>).exercise_timer_enabled === true;
+}
+
+type TimerColumn = (typeof ROUTINE_DAY_EXERCISE_TIMER_COLUMNS)[number];
+
+/** Drops the timer columns from a payload (schema-compat retry before the migration, and spread copies). */
+export function omitRoutineDayExerciseTimerColumns<T extends Record<string, unknown>>(payload: T): Omit<T, TimerColumn> {
+  const next: Record<string, unknown> = { ...payload };
+  for (const column of ROUTINE_DAY_EXERCISE_TIMER_COLUMNS) {
+    delete next[column];
+  }
+  return next as Omit<T, TimerColumn>;
+}
+
+/** True when the payload names at least one timer column. */
+export function hasRoutineDayExerciseTimerColumns(payload: Record<string, unknown>): boolean {
+  return ROUTINE_DAY_EXERCISE_TIMER_COLUMNS.some((column) => Object.hasOwn(payload, column));
+}
+
+export type RoutineDayExerciseTimerLinkedRow = RoutineDayExerciseTimerCopySource & {
+  routine_day_id?: string | null;
+  workout_plan_template_exercise_id?: string | null;
+};
+
+/**
+ * Plan (workout_plan_template_exercises) rows have no timer columns, so a day cloned from a plan takes the timer
+ * setup from the planned rows already linked to the same plan exercise. The source day's row wins when it exists
+ * (its setup is the one the member is copying, On or Off); otherwise the first linked row with the timer On.
+ * Returns plan exercise id -> timer values; a plan exercise with no entry is copied with the timer Off.
+ */
+export function selectRoutineDayExerciseTimerByPlanExercise(
+  rows: readonly RoutineDayExerciseTimerLinkedRow[],
+  preferredRoutineDayId?: string | null,
+): Map<string, RoutineDayExerciseTimerValues> {
+  const decided = new Set<string>();
+  const result = new Map<string, RoutineDayExerciseTimerValues>();
+  const preferred = preferredRoutineDayId?.trim() || null;
+  if (preferred) {
+    for (const row of rows) {
+      const planExerciseId = row?.workout_plan_template_exercise_id;
+      if (!planExerciseId || row?.routine_day_id !== preferred || decided.has(planExerciseId)) continue;
+      decided.add(planExerciseId);
+      const values = pickRoutineDayExerciseTimerCopyValues(row);
+      if (isRoutineDayExerciseTimerOn(values)) result.set(planExerciseId, values);
+    }
+  }
+  for (const row of rows) {
+    const planExerciseId = row?.workout_plan_template_exercise_id;
+    if (!planExerciseId || decided.has(planExerciseId)) continue;
+    const values = pickRoutineDayExerciseTimerCopyValues(row);
+    if (isRoutineDayExerciseTimerOn(values)) {
+      decided.add(planExerciseId);
+      result.set(planExerciseId, values);
+    }
+  }
+  return result;
+}
+
+export type RoutineDayExerciseTimerUpdateValues =
+  | RoutineDayExerciseTimerValues
+  | { exercise_timer_enabled: false; exercise_timer_mode: null; exercise_timer_target_seconds: null };
+
+/**
+ * Edit (update) of an existing planned exercise. Unlike an insert, turning the timer Off has to write Off
+ * explicitly, so: no timer fields posted (the setup was not shown, e.g. before the migration or for a stretch)
+ * -> `values: null`, leave the columns alone; Off -> explicit Off values; On -> the validated setup.
+ */
+export function parseRoutineDayExerciseTimerUpdateValues(formData: FormDataLike):
+  | { ok: true; values: RoutineDayExerciseTimerUpdateValues | null }
+  | { ok: false; error: string } {
+  if (formData.get("exerciseTimerEnabled") === null) {
+    return { ok: true, values: null };
+  }
+  const parsed = parseRoutineDayExerciseTimerFormValues(formData);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (isRoutineDayExerciseTimerOn(parsed.values)) {
+    return { ok: true, values: parsed.values };
+  }
+  return {
+    ok: true,
+    values: { exercise_timer_enabled: false, exercise_timer_mode: null, exercise_timer_target_seconds: null },
+  };
+}

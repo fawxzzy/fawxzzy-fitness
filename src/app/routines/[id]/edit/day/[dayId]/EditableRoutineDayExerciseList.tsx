@@ -18,6 +18,7 @@ import { OptionSwitchRow } from "@/components/ui/measurements/OptionControls";
 import { MetricAccentBar } from "@/components/ui/MetricItem";
 import { CardEmptyState, CardLiveRegion, CardReorderHint, DragHandle, formatReorderAnnouncement } from "@/components/ui/card-system";
 import { ExerciseProgressionEditorSurface } from "@/components/routines/ExerciseProgressionEditorSurface";
+import { ExerciseTimerSetup } from "@/components/session/ExerciseTimerSetup";
 import type { ActionResult } from "@/lib/action-result";
 import { cn } from "@/lib/cn";
 import { AppButton } from "@/components/ui/AppButton";
@@ -100,6 +101,9 @@ type EditableRoutineDayExerciseItem = {
     targetCalories?: number | null;
     progressionPlaybookId?: ProgressionPlaybookId | null;
     progressionPlaybookConfig?: Record<string, unknown> | null;
+    exerciseTimerEnabled?: boolean | null;
+    exerciseTimerMode?: "count_up" | "countdown" | null;
+    exerciseTimerTargetSeconds?: number | null;
   };
 };
 
@@ -135,6 +139,8 @@ type Props = {
   workoutPlanId?: string | null;
   requiresWorkoutPlanEditDecision?: boolean;
   existingWorkoutPlanNames?: Array<string | null | undefined>;
+  /** Show the Exercise Timer setup in each card's More options (false before the timer migration). */
+  exerciseTimerSupported?: boolean;
 };
 
 const EDIT_DAY_REORDER_HINT_ID = "edit-day-reorder-hint-text";
@@ -343,6 +349,7 @@ export function EditableRoutineDayExerciseList({
   workoutPlanId = null,
   requiresWorkoutPlanEditDecision = false,
   existingWorkoutPlanNames = [],
+  exerciseTimerSupported = false,
 }: Props) {
   const toast = useToast();
   const router = useRouter();
@@ -635,6 +642,10 @@ export function EditableRoutineDayExerciseList({
       "progressionQualificationWindowMode",
       "progressionQualificationWindowResetOnMiss",
       "progressionHasExplicitQualificationWindow",
+      // Exercise Timer setup (only posted when the setup is shown): an Off/On switch is an edit to autosave.
+      "exerciseTimerEnabled",
+      "exerciseTimerMode",
+      "exerciseTimerTargetSeconds",
     ];
     const snapshotPayload = {
       fields: Object.fromEntries(trackedKeys.map((key) => [key, String(formData.get(key) ?? "").trim()])),
@@ -844,6 +855,9 @@ export function EditableRoutineDayExerciseList({
             targetCalories: measurementSelections.has("calories") ? targetCalories : null,
             progressionPlaybookId: progression.ok ? progression.playbookId : item.defaults.progressionPlaybookId ?? null,
             progressionPlaybookConfig: progression.ok ? progression.config : item.defaults.progressionPlaybookConfig ?? null,
+            ...(sanitizedFormData.has("exerciseTimerEnabled")
+              ? { exerciseTimerEnabled: String(sanitizedFormData.get("exerciseTimerEnabled")) === "true" }
+              : {}),
           },
         }));
       })();
@@ -1486,7 +1500,23 @@ export function EditableRoutineDayExerciseList({
                           goalState: nextState,
                         }))}
                         modality={modality}
-                        moreOptionsContent={showProgressionInputs ? autoProgressSwitch : null}
+                        moreOptionsContent={showProgressionInputs || exerciseTimerSupported ? (
+                          // Same order and spacing as the Add exercise flow: Auto-progress, then the Exercise Timer.
+                          <div className="space-y-2">
+                            {showProgressionInputs ? autoProgressSwitch : null}
+                            {exerciseTimerSupported ? (
+                              <ExerciseTimerSetup
+                                enabled={Boolean(draft.exerciseTimerEnabled)}
+                                onEnabledChange={(next) => updateExerciseDraft(exercise, (current) => ({
+                                  ...current,
+                                  exerciseTimerEnabled: next,
+                                }))}
+                                defaultMode={exercise.defaults.exerciseTimerMode ?? null}
+                                defaultTargetSeconds={exercise.defaults.exerciseTimerTargetSeconds ?? null}
+                              />
+                            ) : null}
+                          </div>
+                        ) : null}
                       />
                     ) : null}
                     {showProgressionInputs ? (

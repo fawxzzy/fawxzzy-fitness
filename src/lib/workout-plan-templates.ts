@@ -1,6 +1,15 @@
 import type { supabaseServer } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import { resolveUniqueWorkoutPlanName } from "@/lib/workout-plan-template-name";
+import {
+  hasRoutineDayExerciseTimerColumns,
+  isMissingRoutineDayExerciseTimerColumnError,
+  omitRoutineDayExerciseTimerColumns,
+  ROUTINE_DAY_EXERCISE_TIMER_SELECT,
+  selectRoutineDayExerciseTimerByPlanExercise,
+  type RoutineDayExerciseTimerLinkedRow,
+  type RoutineDayExerciseTimerValues,
+} from "@/lib/routine-day-exercise-timer";
 import type {
   RoutineDayExerciseRow,
   RoutineDayRow,
@@ -692,6 +701,8 @@ export async function cloneWorkoutPlanTemplateIntoRoutineDay(args: {
   userId: string;
   templateId: string;
   targetRoutineDayId: string;
+  /** The day being copied, when there is one: its timer setup wins over other days linked to the same plan. */
+  timerSourceRoutineDayId?: string | null;
 }) {
   const templateExercisesResult = await loadWorkoutPlanTemplateExercises({
     supabase: args.supabase,
@@ -706,26 +717,78 @@ export async function cloneWorkoutPlanTemplateIntoRoutineDay(args: {
     return { error: null };
   }
 
-  const insertPayload = templateExercisesResult.data.map((templateExercise) => (
-    buildRoutineDayExercisePayloadFromTemplate({
+  // Plan rows have no timer columns, so the timer setup comes from the planned rows linked to each plan exercise.
+  const timerResult = await loadLinkedRoutineDayExerciseTimers({
+    supabase: args.supabase,
+    userId: args.userId,
+    planExerciseIds: templateExercisesResult.data.map((templateExercise) => templateExercise.id),
+    preferredRoutineDayId: args.timerSourceRoutineDayId ?? null,
+  });
+  if (timerResult.error) {
+    return { error: timerResult.error };
+  }
+
+  let insertPayload: Array<Record<string, unknown>> = templateExercisesResult.data.map((templateExercise) => ({
+    ...buildRoutineDayExercisePayloadFromTemplate({
       routineDayId: args.targetRoutineDayId,
       userId: args.userId,
       templateExercise,
-    })
-  ));
+    }),
+    ...(timerResult.timers.get(templateExercise.id) ?? {}),
+  }));
 
-  const insertResult = await args.supabase
+  let insertResult = await args.supabase
     .from("routine_day_exercises")
-    .insert(insertPayload);
+    .insert(insertPayload as never);
 
-  if (insertResult.error && isMissingRoutineDayExerciseTemplateColumnError(insertResult.error)) {
-    const fallback = await args.supabase
+  // Older databases: drop the timer columns (20261211000000) and/or the plan link column, each at most once.
+  for (let attempt = 0; attempt < 2 && insertResult.error; attempt += 1) {
+    if (isMissingRoutineDayExerciseTimerColumnError(insertResult.error) && insertPayload.some(hasRoutineDayExerciseTimerColumns)) {
+      insertPayload = insertPayload.map((payload) => omitRoutineDayExerciseTimerColumns(payload));
+    } else if (isMissingRoutineDayExerciseTemplateColumnError(insertResult.error)) {
+      insertPayload = insertPayload.map((payload) => omitRoutineDayExerciseTemplateColumn(payload));
+    } else {
+      break;
+    }
+    insertResult = await args.supabase
       .from("routine_day_exercises")
-      .insert(insertPayload.map((payload) => omitRoutineDayExerciseTemplateColumn(payload)));
-    return { error: fallback.error };
+      .insert(insertPayload as never);
   }
 
   return { error: insertResult.error };
+}
+
+/**
+ * Timer setup of the planned rows linked to the given plan exercises (see selectRoutineDayExerciseTimerByPlanExercise).
+ * Before the timer migration there is no setup to carry, so a missing timer column is an empty result, not an error.
+ */
+async function loadLinkedRoutineDayExerciseTimers(args: {
+  supabase: SupabaseServerClient;
+  userId: string;
+  planExerciseIds: string[];
+  preferredRoutineDayId: string | null;
+}) {
+  if (args.planExerciseIds.length === 0) {
+    return { timers: new Map<string, RoutineDayExerciseTimerValues>(), error: null };
+  }
+  const { data, error } = await args.supabase
+    .from("routine_day_exercises")
+    .select(`routine_day_id, workout_plan_template_exercise_id, ${ROUTINE_DAY_EXERCISE_TIMER_SELECT}`)
+    .eq("user_id", args.userId)
+    .in("workout_plan_template_exercise_id", args.planExerciseIds);
+  if (error) {
+    if (isMissingRoutineDayExerciseTimerColumnError(error)) {
+      return { timers: new Map<string, RoutineDayExerciseTimerValues>(), error: null };
+    }
+    return { timers: new Map<string, RoutineDayExerciseTimerValues>(), error };
+  }
+  return {
+    timers: selectRoutineDayExerciseTimerByPlanExercise(
+      (data ?? []) as unknown as RoutineDayExerciseTimerLinkedRow[],
+      args.preferredRoutineDayId,
+    ),
+    error: null,
+  };
 }
 
 export type LinkedWorkoutPlanRoutineDay = TemplateAwareRoutineDay;
