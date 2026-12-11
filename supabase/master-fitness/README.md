@@ -57,3 +57,67 @@ Order of operations:
 Rollback: roll the deployment back first if archived routines must stay hidden,
 then run `.rollback.sql`. Dropping the column lists every archived routine again;
 no routine, day or session is deleted.
+
+## 20261211000000_routine_day_exercise_timer_fitness_v1
+
+Saves the Exercise Timer setup on a planned routine day exercise and copies it
+onto the session exercise when a workout starts from that day. Adds to
+`fitness.routine_day_exercises` the same setup columns `session_exercises`
+already has (20260713013116_exercise_timer_truth): `exercise_timer_enabled
+boolean not null default false`, `exercise_timer_mode text` (`count_up` /
+`countdown`, required when enabled), `exercise_timer_target_seconds integer`
+(1-86400), with three check constraints. Run state (status, elapsed, started,
+completed) stays session-only. It also replaces `fitness.start_session_from_day_v1`
+with the 20261106 body plus one change: the per-exercise ownership check now
+reads the planned row's timer setup and the session insert copies it (from the
+database row, never from the request body). Same signature, security invoker,
+`search_path = ''`, service-role-only ACL. No backfill: no routine day timer
+setup existed anywhere before. Repo-chain twin:
+`supabase/migrations/20261211000000_routine_day_exercise_timer_v1.sql`.
+
+Files: `.sql` (apply; sha256 of the committed LF blob
+`bcae2e272bcad76ae697e1bbbdd0138c3308236978d7aea5e638ebc470b4385e`),
+`.preimage.sql` and `.readback.sql` (read-only, aggregate counts and catalog
+facts only), `.rollback-preimage.sql` (read-only list of rows holding a timer
+setup, to keep with the rollback receipt), `.rollback.sql`.
+
+Order of operations:
+
+1. Run the preimage. Require `rde_table_present = 1`,
+   `rde_timer_columns_present = 0`, `rde_timer_constraints_present = 0`,
+   `session_timer_setup_columns_present = 3`, `fn_present = 1`,
+   `fn_security_definer = false`, ACL `{postgres=X/postgres,service_role=X/postgres}`,
+   and `fn_prosrc_md5` = `2718af4456a94c4130938935735c9c9f` (20261106 body
+   applied from an LF file) or `3c3a522cf13e2bcf5c600ddf13c917c5` (same body
+   from a CRLF checkout). Any other md5: stop, the live function is not the repo
+   body and the rollback would restore something else. `long_open_transactions`
+   should be 0 (the apply waits at most 5 s for its locks, then aborts cleanly).
+2. Approve the apply file hash; apply it (one transaction; idempotent; a
+   preflight aborts with `ROUTINE_DAY_EXERCISE_TIMER_V1_PREFLIGHT` and changes
+   nothing when a prerequisite is missing, a column exists with another type,
+   or the live function's `md5(prosrc)` is none of the two 20261106 values above
+   and this package's own two values from step 3).
+3. Run the readback; require 3 columns and 3 constraints, types boolean / NO /
+   default false, text / YES, integer / YES, `rde_timer_enabled_total = 0`,
+   `rde_total` and `rde_policy_count` equal to the preimage, `fn_prosrc_md5` =
+   `398116955594fb39dd9a797ba7e8b9b6` (LF) or `08c54cac06695970c232aefcc0288abe`
+   (CRLF), unchanged ACL / search_path / invoker, `fn_copies_timer = true`.
+4. Then merge and deploy the application change, in either order. Old code never
+   names the columns (default Off, the copy is a no-op). New code without the
+   columns hides the timer setup on the routine day Add exercise screen (one
+   probe per page load, `src/lib/routine-day-exercise-timer.ts`), and a timer-On
+   save that still meets a missing column answers the plain "timers aren't
+   available yet" notice after undoing its rows.
+
+Rollback: roll the deployment back first (so nobody saves a new setup), run
+`.rollback-preimage.sql` and keep its output, then run `.rollback.sql`. It
+restores the exact 20261106 function body and ACL, then drops the three
+constraints and columns: saved routine day timer setups are lost (the preimage
+output is the record), sessions already started keep their timer values, and no
+routine, day, exercise or session row is deleted. Idempotent.
+
+Scratch test (pinned PGlite 0.5.13, not in CI): apply, readback, re-apply,
+copy, request-body injection ignored, constraint failures, guard failures,
+rollback, rollback re-run, re-apply and four preflight-abort databases
+(including a hand-edited live function body) all passed (39/39) before this
+package was proposed.

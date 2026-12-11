@@ -15,6 +15,7 @@ import { getRoutineDayEditHref } from "@/lib/routine-day-navigation";
 import { formatRoutineDayDisplayName } from "@/lib/routines";
 import { isMissingRoutineDefaultProgressionColumnError } from "@/lib/progression-schema-compat";
 import { supabaseServer } from "@/lib/supabase/server";
+import { resolveRoutineDayExerciseTimerSupport } from "@/lib/routine-day-exercise-timer";
 import { loadRoutineDayWithWorkoutPlanCompat, loadWorkoutPlanNames } from "@/lib/workout-plan-templates";
 import type { RoutineRow } from "@/types/db";
 
@@ -76,6 +77,13 @@ export default async function EditDayAddExercisePage(props: PageProps) {
     supabase,
     userId: user.id,
   });
+  // Offer the Exercise Timer setup only once routine_day_exercises has the timer columns (migration applied).
+  const exerciseTimerProbe = await supabase
+    .from("routine_day_exercises")
+    .select("exercise_timer_enabled")
+    .eq("user_id", user.id)
+    .limit(1);
+  const exerciseTimerSupported = resolveRoutineDayExerciseTimerSupport(exerciseTimerProbe);
   const backHref = getRoutineDayEditHref(params.id, params.dayId);
   const dayLabel = formatRoutineDayDisplayName({
     name: day.name,
@@ -108,6 +116,7 @@ export default async function EditDayAddExercisePage(props: PageProps) {
         workoutPlanId={day.workout_plan_template_id ?? null}
         requiresWorkoutPlanEditDecision={Boolean(day.workout_plan_template_edit_choice_required)}
         existingWorkoutPlanNames={existingWorkoutPlanNames}
+        exerciseTimerSupported={exerciseTimerSupported}
       />
     </AddExerciseScaffold>
   );

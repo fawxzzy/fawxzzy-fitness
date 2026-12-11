@@ -41,6 +41,8 @@ import {
 } from "@/lib/progression-events";
 import type { RoutineDayExerciseRow } from "@/types/db";
 import { toPlainActionError } from "@/app/routines/routine-copy";
+import { EXERCISE_TIMER_UNAVAILABLE_MESSAGE, logAddExerciseFailure } from "@/lib/add-exercise-error-copy";
+import { isMissingRoutineDayExerciseTimerColumnError, parseRoutineDayExerciseTimerFormValues } from "@/lib/routine-day-exercise-timer";
 
 // Database/driver messages never reach the in-flow notice; see routine-copy.ts.
 const DAY_ACTION_FALLBACK_ERROR = "Could not save the day. Try again.";
@@ -475,6 +477,11 @@ export async function addRoutineDayExerciseAction(formData: FormData): Promise<A
   if (!parsedPayload.ok) {
     return { ok: false, error: parsedPayload.error };
   }
+  // Exercise Timer setup lives on the day row only (not on the shared plan template); timer Off adds no columns.
+  const timerSetup = parseRoutineDayExerciseTimerFormValues(formData);
+  if (!timerSetup.ok) {
+    return { ok: false, error: timerSetup.error };
+  }
   let exerciseId = selectedExerciseId;
   let createdCustomExerciseId: string | null = null;
 
@@ -562,6 +569,7 @@ export async function addRoutineDayExerciseAction(formData: FormData): Promise<A
     routine_day_id: routineDayId,
     exercise_id: exerciseId,
     ...parsedPayload.payload,
+    ...timerSetup.values,
   };
   const selectedProgression = selectedProgressionPlaybook(parsedPayload.payload);
   let error = null;
@@ -591,6 +599,7 @@ export async function addRoutineDayExerciseAction(formData: FormData): Promise<A
           routine_day_id: linkedRoutineDayId,
           exercise_id: exerciseId,
           ...parsedPayload.payload,
+          ...timerSetup.values,
           workout_plan_template_exercise_id: templateInsertResult.data.id,
         };
         const insertResult = await insertRoutineDayExerciseWithCompat({
@@ -648,6 +657,13 @@ export async function addRoutineDayExerciseAction(formData: FormData): Promise<A
       ok: false,
       error: plainSchemaMismatchError(error, "add routine day exercise progression"),
     };
+  }
+
+  if (error && isMissingRoutineDayExerciseTimerColumnError(error)) {
+    // Only reachable with the timer On before the routine-day timer migration is applied (the page normally hides
+    // the setup then). The rows above were already undone; say it plainly, never the database message.
+    logAddExerciseFailure("routine day exercise timer columns missing", error);
+    return { ok: false, error: EXERCISE_TIMER_UNAVAILABLE_MESSAGE };
   }
 
   if (error) {

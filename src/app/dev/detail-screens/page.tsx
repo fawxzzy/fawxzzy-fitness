@@ -166,6 +166,7 @@ export default async function DevDetailScreensPage(props: {
             existingWorkoutPlanNames={flag("decision") ? ["Lower A", "Upper B"] : []}
             exerciseStats={fixtureStats}
             backHref={FIXTURE_DAY_EDIT_HREF}
+            exerciseTimerSupported={flag("timer")}
           />
         </AddExerciseScaffold>
       );
