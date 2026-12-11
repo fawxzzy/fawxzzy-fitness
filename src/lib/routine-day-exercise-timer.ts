@@ -163,20 +163,43 @@ export function hasRoutineDayExerciseTimerColumns(payload: Record<string, unknow
 }
 
 export type RoutineDayExerciseTimerLinkedRow = RoutineDayExerciseTimerCopySource & {
+  id?: string | null;
+  created_at?: string | null;
   routine_day_id?: string | null;
   workout_plan_template_exercise_id?: string | null;
 };
 
 /**
+ * Columns the linked-row lookup reads. routine_day_exercises has no updated_at, so "first" is the newest row by
+ * created_at, then the lowest id (a stable tie-break), never the order the database happened to return.
+ */
+export const ROUTINE_DAY_EXERCISE_TIMER_LINKED_SELECT =
+  `id, created_at, routine_day_id, workout_plan_template_exercise_id, ${ROUTINE_DAY_EXERCISE_TIMER_SELECT}`;
+
+function compareLinkedRowsNewestFirst(a: RoutineDayExerciseTimerLinkedRow, b: RoutineDayExerciseTimerLinkedRow): number {
+  const aTime = Date.parse(a?.created_at ?? "");
+  const bTime = Date.parse(b?.created_at ?? "");
+  const aKey = Number.isFinite(aTime) ? aTime : Number.NEGATIVE_INFINITY;
+  const bKey = Number.isFinite(bTime) ? bTime : Number.NEGATIVE_INFINITY;
+  if (aKey !== bKey) return bKey > aKey ? 1 : -1;
+  const aId = a?.id ?? "";
+  const bId = b?.id ?? "";
+  return aId < bId ? -1 : aId > bId ? 1 : 0;
+}
+
+/**
  * Plan (workout_plan_template_exercises) rows have no timer columns, so a day cloned from a plan takes the timer
  * setup from the planned rows already linked to the same plan exercise. The source day's row wins when it exists
- * (its setup is the one the member is copying, On or Off); otherwise the first linked row with the timer On.
+ * (its setup is the one the member is copying, On or Off); otherwise the first linked row with the timer On, where
+ * "first" is newest created_at, then lowest id, so the result does not depend on the order rows come back in.
+ * Product choice (kept as is): with no source-day row, one linked row with the timer On wins over rows with it Off.
  * Returns plan exercise id -> timer values; a plan exercise with no entry is copied with the timer Off.
  */
 export function selectRoutineDayExerciseTimerByPlanExercise(
-  rows: readonly RoutineDayExerciseTimerLinkedRow[],
+  unorderedRows: readonly RoutineDayExerciseTimerLinkedRow[],
   preferredRoutineDayId?: string | null,
 ): Map<string, RoutineDayExerciseTimerValues> {
+  const rows = [...unorderedRows].sort(compareLinkedRowsNewestFirst);
   const decided = new Set<string>();
   const result = new Map<string, RoutineDayExerciseTimerValues>();
   const preferred = preferredRoutineDayId?.trim() || null;

@@ -5,7 +5,7 @@ import {
   hasRoutineDayExerciseTimerColumns,
   isMissingRoutineDayExerciseTimerColumnError,
   omitRoutineDayExerciseTimerColumns,
-  ROUTINE_DAY_EXERCISE_TIMER_SELECT,
+  ROUTINE_DAY_EXERCISE_TIMER_LINKED_SELECT,
   selectRoutineDayExerciseTimerByPlanExercise,
   type RoutineDayExerciseTimerLinkedRow,
   type RoutineDayExerciseTimerValues,
@@ -773,9 +773,11 @@ async function loadLinkedRoutineDayExerciseTimers(args: {
   }
   const { data, error } = await args.supabase
     .from("routine_day_exercises")
-    .select(`routine_day_id, workout_plan_template_exercise_id, ${ROUTINE_DAY_EXERCISE_TIMER_SELECT}`)
+    .select(ROUTINE_DAY_EXERCISE_TIMER_LINKED_SELECT)
     .eq("user_id", args.userId)
-    .in("workout_plan_template_exercise_id", args.planExerciseIds);
+    .in("workout_plan_template_exercise_id", args.planExerciseIds)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true });
   if (error) {
     if (isMissingRoutineDayExerciseTimerColumnError(error)) {
       return { timers: new Map<string, RoutineDayExerciseTimerValues>(), error: null };

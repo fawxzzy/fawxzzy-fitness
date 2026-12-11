@@ -1,5 +1,6 @@
 /**
- * Registry of every place that writes NEW routine_day_exercises rows (2026-12-11, timer follow-up).
+ * Registry of every place in the app code (TypeScript under src/) that writes NEW routine_day_exercises rows
+ * (2026-12-11, timer follow-up). The contract test scans src/ only; database functions are listed by hand below.
  *
  * Why: PR #331 added the Exercise Timer setup columns to routine_day_exercises, and three copy paths (duplicate
  * routine, duplicate/populate day, plan-linked day clone) kept copying planned rows without them, so a copy silently
@@ -11,7 +12,15 @@
  *   - a `copy` site must carry the timer in the rows it builds (one of ROUTINE_DAY_EXERCISE_TIMER_CARRY_TOKENS in the
  *     function body), and the select that reads its source rows must name the timer columns (`*`, or a constant that
  *     includes ROUTINE_DAY_EXERCISE_TIMER_SELECT / all three column names);
- *   - a `copy-helper` must keep the timer compat retry (drop the columns only when the database lacks them).
+ *   - a `copy-helper` must keep the timer compat retry (drop the columns only when the database lacks them);
+ *   - any other mention of the table name in code (a `.from("routine_day_exercises")` kept in a variable instead of
+ *     chained, or the name passed as a value) must be listed in ROUTINE_DAY_EXERCISE_TABLE_REFERENCES or above,
+ *     so an insert written in two statements cannot slip past the scan. Comments are ignored.
+ *
+ * Database functions that insert rows (not scanned; recheck by hand when a column is added):
+ *   - create_planner_routine_v1 (supabase/migrations/20260729000000_planner_persistence_adapter_v1.sql, the
+ *     `insert into public.routine_day_exercises` at line 594): a CREATE site, not a copy. It builds rows from the
+ *     planner payload, so the timer setup is whatever the payload says (today none: rows get the column default, Off).
  *
  * Adding a site: add the entry here first. A `create` site builds rows from scratch (a template, a form), so it has
  * no source row to copy from; say where its timer setup comes from (or that it has none) in `why`.
@@ -81,7 +90,7 @@ export const ROUTINE_DAY_EXERCISE_WRITE_SITES: readonly RoutineDayExerciseWriteS
     source: {
       file: "src/lib/workout-plan-templates.ts",
       owner: "loadLinkedRoutineDayExerciseTimers",
-      select: "ROUTINE_DAY_EXERCISE_TIMER_SELECT",
+      select: "ROUTINE_DAY_EXERCISE_TIMER_LINKED_SELECT",
     },
     why: "Duplicate / populate day from a plan: plan rows have no timer, so it comes from linked planned rows.",
   },
@@ -102,5 +111,50 @@ export const ROUTINE_DAY_EXERCISE_WRITE_SITES: readonly RoutineDayExerciseWriteS
     owner: "createStarterRoutineAction",
     kind: "create",
     why: "Starter routine built from a static template: no timer setup.",
+  },
+];
+
+export type RoutineDayExerciseTableReference = {
+  /** Repo-relative path. */
+  file: string;
+  /** Enclosing top-level declaration (function, const, type or interface). */
+  owner: string;
+  why: string;
+};
+
+/**
+ * Mentions of the table name that are not a chained `.from("routine_day_exercises").<operation>(...)` query and are
+ * not a registered write site: each is checked by hand to never insert rows on its own.
+ */
+export const ROUTINE_DAY_EXERCISE_TABLE_REFERENCES: readonly RoutineDayExerciseTableReference[] = [
+  {
+    file: "src/lib/ordered-position-insert.ts",
+    owner: "OrderedTableName",
+    why: "Type of the tables the ordered insert helper accepts.",
+  },
+  {
+    file: "src/lib/ordered-position-insert.ts",
+    owner: "insertRoutineDayExerciseAtEnd",
+    why: "The generic ordered insert helper; each caller is a registered write site (scanned by name).",
+  },
+  {
+    file: "src/lib/progression-schema-compat.ts",
+    owner: "isMissingProgressionPlaybookColumnError",
+    why: "Error-message match for the progression compat retry.",
+  },
+  {
+    file: "src/lib/routine-day-exercise-timer.ts",
+    owner: "isMissingRoutineDayExerciseTimerColumnError",
+    why: "Error-message match for the timer compat retry.",
+  },
+  {
+    file: "src/lib/workout-plan-templates.ts",
+    owner: "isMissingRoutineDayExerciseTemplateColumnError",
+    why: "Error-message match for the plan-link compat retry.",
+  },
+  {
+    file: "src/lib/supabase/database.types.ts",
+    owner: "Database",
+    why: "Generated types (foreign-key referencedRelation).",
   },
 ];

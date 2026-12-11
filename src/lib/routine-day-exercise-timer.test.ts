@@ -214,6 +214,22 @@ test("a plan clone takes the source day's timer for each plan exercise, else the
   assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise([], "day-source").size, 0);
 });
 
+test("with no source-day row, the linked row that wins does not depend on the order rows come back in", () => {
+  const older = { id: "rde-1", created_at: "2026-12-01T10:00:00Z", routine_day_id: "day-a", workout_plan_template_exercise_id: "plan-a", ...ON_COUNTDOWN };
+  const newer = { id: "rde-2", created_at: "2026-12-05T10:00:00Z", routine_day_id: "day-b", workout_plan_template_exercise_id: "plan-a", ...ON_COUNT_UP };
+  const off = { id: "rde-0", created_at: "2026-12-09T10:00:00Z", routine_day_id: "day-c", workout_plan_template_exercise_id: "plan-a", exercise_timer_enabled: false };
+  for (const rows of [[older, newer, off], [off, newer, older], [newer, older, off]]) {
+    // Newest On row wins; a newer row with the timer Off does not turn it Off (one On row wins, a product choice).
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, null).get("plan-a"), ON_COUNT_UP);
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, "day-missing").get("plan-a"), ON_COUNT_UP);
+  }
+  // Same created_at: the lowest id wins, in either order.
+  const tieA = { ...older, created_at: newer.created_at };
+  for (const rows of [[tieA, newer], [newer, tieA]]) {
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, null).get("plan-a"), ON_COUNTDOWN);
+  }
+});
+
 test("an edit leaves the timer alone when the setup was not shown, and writes Off explicitly when switched Off", () => {
   assert.deepEqual(parseRoutineDayExerciseTimerUpdateValues(form({ targetSets: "3" })), { ok: true, values: null });
   assert.deepEqual(parseRoutineDayExerciseTimerUpdateValues(form({ exerciseTimerEnabled: "false", exerciseTimerMode: "count_up", exerciseTimerTargetSeconds: "" })), {

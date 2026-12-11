@@ -15,6 +15,35 @@ type ExerciseTimerSetupProps = {
   defaultTargetSeconds?: number | null;
 };
 
+function formatCountdownLength(seconds: number) {
+  if (seconds < 60) return `${seconds}-second`;
+  if (seconds % 60 === 0) return `${seconds / 60}-minute`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The one line under "Exercise Timer". It names what the saved setup will run: a stopwatch (the add flow, and any
+ * count-up setup), or a countdown with its length when an existing exercise was saved as a countdown.
+ */
+export function describeExerciseTimerSetup(args: {
+  enabled: boolean;
+  mode?: "count_up" | "countdown" | null;
+  targetSeconds?: number | null;
+}) {
+  if (args.mode === "countdown") {
+    const savedSeconds = args.targetSeconds;
+    const length = typeof savedSeconds === "number" && Number.isInteger(savedSeconds) && savedSeconds > 0
+      ? `${formatCountdownLength(savedSeconds)} `
+      : "";
+    return args.enabled
+      ? `A ${length}countdown for this exercise. You start it in your workout.`
+      : `Optional ${length}countdown for this exercise. Not a rest timer.`;
+  }
+  return args.enabled
+    ? "A stopwatch for this exercise. You start it in your workout."
+    : "Optional stopwatch for this exercise. Not a rest timer.";
+}
+
 // Visible timer setup for the add-exercise flow and the edit-day exercise card: a labelled Off/On control with one
 // plain line of copy, instead of a bare switch. The saved shape is unchanged (exerciseTimerEnabled / Mode / Target);
 // only the surface is new.
@@ -36,9 +65,7 @@ export function ExerciseTimerSetup({
         <div className="min-w-0">
           <p id={titleId} className={appTokens.curatedCardTitle}>Exercise Timer</p>
           <p className={appTokens.curatedMetaText}>
-            {enabled
-              ? "A stopwatch for this exercise. You start it in your workout."
-              : "Optional stopwatch for this exercise. Not a rest timer."}
+            {describeExerciseTimerSetup({ enabled, mode: defaultMode, targetSeconds: defaultTargetSeconds })}
           </p>
         </div>
         <SegmentedControl

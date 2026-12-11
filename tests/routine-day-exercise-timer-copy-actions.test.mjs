@@ -151,6 +151,25 @@ test("plan clone: each new row takes the source day's timer setup from the linke
   assert.deepEqual(timerKeysOf(insert.payload[1]), [], "the source day has plan-ex-b Off, so its copy is Off");
 });
 
+test("plan clone with no source day: the newest linked row that is On wins, whatever order the rows come back in", async () => {
+  const older = { id: "rde-1", created_at: "2026-12-01T10:00:00Z", routine_day_id: "day-a", workout_plan_template_exercise_id: "plan-ex-a", ...ON_COUNTDOWN };
+  const newer = { id: "rde-2", created_at: "2026-12-05T10:00:00Z", routine_day_id: "day-b", workout_plan_template_exercise_id: "plan-ex-a", ...ON_COUNT_UP };
+  for (const linkedRows of [[older, newer], [newer, older]]) {
+    const { cloneWorkoutPlanTemplateIntoRoutineDay, calls, client } = loadPlanClone({ linkedRows });
+    const result = await cloneWorkoutPlanTemplateIntoRoutineDay({ supabase: client, userId: "user-1", templateId: "plan-1", targetRoutineDayId: "day-new" });
+    assert.deepEqual(result, { error: null });
+    const linkedSelect = calls.find((call) => call.table === "routine_day_exercises" && call.op === "select");
+    assert.equal(
+      // The module runs in its own vm realm: compare plain JSON, not objects from two realms.
+      JSON.stringify(linkedSelect.filters.filter(([name]) => name === "order")),
+      JSON.stringify([["order", "created_at", { ascending: false }], ["order", "id", { ascending: true }]]),
+      "the lookup asks the database for a fixed order",
+    );
+    const insert = calls.find((call) => call.table === "routine_day_exercises" && call.op === "insert");
+    assert.deepEqual(TIMER_COLUMNS.map((column) => insert.payload[0][column]), [true, "count_up", null]);
+  }
+});
+
 test("plan clone before the timer migration: no timer lookup result, rows copied without timer columns", async () => {
   const { cloneWorkoutPlanTemplateIntoRoutineDay, calls, client } = loadPlanClone({ failLinkedSelect: true });
   const result = await cloneWorkoutPlanTemplateIntoRoutineDay({ supabase: client, userId: "user-1", templateId: "plan-1", targetRoutineDayId: "day-new" });
