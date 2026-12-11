@@ -21,12 +21,18 @@ export type EditDayExerciseDefaults = {
   targetCalories?: number | null;
   progressionPlaybookId?: ProgressionPlaybookId | null;
   progressionPlaybookConfig?: Record<string, unknown> | null;
+  /** Saved Exercise Timer setup (routine_day_exercises.exercise_timer_*); absent before the timer migration. */
+  exerciseTimerEnabled?: boolean | null;
+  exerciseTimerMode?: "count_up" | "countdown" | null;
+  exerciseTimerTargetSeconds?: number | null;
 };
 
 export type EditDayExerciseDraft = ProgressionPlaybookFormState & {
   goalState: ExerciseGoalFormState;
   manualOrder: string;
   modality: GoalModality;
+  /** Exercise Timer Off/On in the edit card (only posted when the timer setup is shown). */
+  exerciseTimerEnabled?: boolean;
 };
 
 function formatDuration(seconds: number | null | undefined) {
@@ -162,6 +168,7 @@ export function createEditDayExerciseDraft({
     },
     manualOrder: String(orderNumber),
     modality,
+    exerciseTimerEnabled: defaults.exerciseTimerEnabled === true,
   };
 }
 

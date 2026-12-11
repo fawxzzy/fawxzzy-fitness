@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  hasRoutineDayExerciseTimerColumns,
   isMissingRoutineDayExerciseTimerColumnError,
+  isRoutineDayExerciseTimerOn,
+  omitRoutineDayExerciseTimerColumns,
   parseRoutineDayExerciseTimerFormValues,
+  parseRoutineDayExerciseTimerUpdateValues,
+  pickRoutineDayExerciseTimerCopyValues,
   resolveRoutineDayExerciseTimerSupport,
   ROUTINE_DAY_EXERCISE_TIMER_COLUMNS,
+  ROUTINE_DAY_EXERCISE_TIMER_SELECT,
+  selectRoutineDayExerciseTimerByPlanExercise,
 } from "./routine-day-exercise-timer.ts";
 
 const form = (values: Record<string, string>) => ({ get: (name: string) => values[name] ?? null });
@@ -149,4 +156,89 @@ test("preimage, readback and rollback-preimage are read-only", () => {
     assert.match(code, /\bselect\b/, `${suffix} selects nothing`);
     assert.doesNotMatch(code, /\b(insert|update|delete|alter|create|drop|grant|revoke|truncate|comment on|notify)\b/, `${suffix} writes`);
   }
+});
+
+// ---------------------------------------------------------------- copies and edits (2026-12-11 follow-up)
+
+const ON_COUNT_UP = { exercise_timer_enabled: true, exercise_timer_mode: "count_up", exercise_timer_target_seconds: null } as const;
+const ON_COUNTDOWN = { exercise_timer_enabled: true, exercise_timer_mode: "countdown", exercise_timer_target_seconds: 45 } as const;
+
+test("the copy select names exactly the three setup columns", () => {
+  assert.equal(ROUTINE_DAY_EXERCISE_TIMER_SELECT, "exercise_timer_enabled, exercise_timer_mode, exercise_timer_target_seconds");
+});
+
+test("a copy carries a timer that is On and names no timer column when it is Off or unknown", () => {
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues(ON_COUNT_UP), ON_COUNT_UP);
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues(ON_COUNTDOWN), ON_COUNTDOWN);
+  // Off, a row read before the migration (no fields), null, and a corrupt mode: the column default (Off) applies.
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues({ exercise_timer_enabled: false, exercise_timer_mode: "count_up" }), {});
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues({}), {});
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues(null), {});
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues({ exercise_timer_enabled: true, exercise_timer_mode: "stopwatch" }), {});
+  assert.deepEqual(pickRoutineDayExerciseTimerCopyValues({ exercise_timer_enabled: true, exercise_timer_mode: "countdown", exercise_timer_target_seconds: 1.5 }), {
+    exercise_timer_enabled: true,
+    exercise_timer_mode: "countdown",
+    exercise_timer_target_seconds: null,
+  });
+  assert.equal(isRoutineDayExerciseTimerOn({}), false);
+  assert.equal(isRoutineDayExerciseTimerOn(ON_COUNT_UP), true);
+});
+
+test("omit and has work on the three timer columns only", () => {
+  const row = { exercise_id: "ex-1", ...ON_COUNTDOWN };
+  assert.equal(hasRoutineDayExerciseTimerColumns(row), true);
+  assert.deepEqual(omitRoutineDayExerciseTimerColumns(row), { exercise_id: "ex-1" });
+  assert.equal(hasRoutineDayExerciseTimerColumns({ exercise_id: "ex-1" }), false);
+  assert.deepEqual(row.exercise_timer_mode, "countdown", "omit does not mutate its input");
+});
+
+test("a plan clone takes the source day's timer for each plan exercise, else the first linked row that is On", () => {
+  const rows = [
+    { routine_day_id: "day-other", workout_plan_template_exercise_id: "plan-a", ...ON_COUNTDOWN },
+    { routine_day_id: "day-source", workout_plan_template_exercise_id: "plan-a", exercise_timer_enabled: false, exercise_timer_mode: null },
+    { routine_day_id: "day-other", workout_plan_template_exercise_id: "plan-b", exercise_timer_enabled: false },
+    { routine_day_id: "day-third", workout_plan_template_exercise_id: "plan-b", ...ON_COUNT_UP },
+    { routine_day_id: "day-source", workout_plan_template_exercise_id: "plan-c", ...ON_COUNT_UP },
+    { routine_day_id: "day-other", workout_plan_template_exercise_id: null, ...ON_COUNT_UP },
+  ];
+  const bySource = selectRoutineDayExerciseTimerByPlanExercise(rows, "day-source");
+  // plan-a: the source day has it Off, so the copy is Off even though another day has it On.
+  assert.equal(bySource.has("plan-a"), false);
+  assert.deepEqual(bySource.get("plan-b"), ON_COUNT_UP);
+  assert.deepEqual(bySource.get("plan-c"), ON_COUNT_UP);
+  assert.equal(bySource.size, 2);
+  // No source day (a day populated straight from a plan): the first linked row that is On.
+  const noSource = selectRoutineDayExerciseTimerByPlanExercise(rows, null);
+  assert.deepEqual(noSource.get("plan-a"), ON_COUNTDOWN);
+  assert.deepEqual(noSource.get("plan-b"), ON_COUNT_UP);
+  assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise([], "day-source").size, 0);
+});
+
+test("with no source-day row, the linked row that wins does not depend on the order rows come back in", () => {
+  const older = { id: "rde-1", created_at: "2026-12-01T10:00:00Z", routine_day_id: "day-a", workout_plan_template_exercise_id: "plan-a", ...ON_COUNTDOWN };
+  const newer = { id: "rde-2", created_at: "2026-12-05T10:00:00Z", routine_day_id: "day-b", workout_plan_template_exercise_id: "plan-a", ...ON_COUNT_UP };
+  const off = { id: "rde-0", created_at: "2026-12-09T10:00:00Z", routine_day_id: "day-c", workout_plan_template_exercise_id: "plan-a", exercise_timer_enabled: false };
+  for (const rows of [[older, newer, off], [off, newer, older], [newer, older, off]]) {
+    // Newest On row wins; a newer row with the timer Off does not turn it Off (one On row wins, a product choice).
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, null).get("plan-a"), ON_COUNT_UP);
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, "day-missing").get("plan-a"), ON_COUNT_UP);
+  }
+  // Same created_at: the lowest id wins, in either order.
+  const tieA = { ...older, created_at: newer.created_at };
+  for (const rows of [[tieA, newer], [newer, tieA]]) {
+    assert.deepEqual(selectRoutineDayExerciseTimerByPlanExercise(rows, null).get("plan-a"), ON_COUNTDOWN);
+  }
+});
+
+test("an edit leaves the timer alone when the setup was not shown, and writes Off explicitly when switched Off", () => {
+  assert.deepEqual(parseRoutineDayExerciseTimerUpdateValues(form({ targetSets: "3" })), { ok: true, values: null });
+  assert.deepEqual(parseRoutineDayExerciseTimerUpdateValues(form({ exerciseTimerEnabled: "false", exerciseTimerMode: "count_up", exerciseTimerTargetSeconds: "" })), {
+    ok: true,
+    values: { exercise_timer_enabled: false, exercise_timer_mode: null, exercise_timer_target_seconds: null },
+  });
+  assert.deepEqual(parseRoutineDayExerciseTimerUpdateValues(form({ exerciseTimerEnabled: "true", exerciseTimerMode: "count_up", exerciseTimerTargetSeconds: "" })), {
+    ok: true,
+    values: ON_COUNT_UP,
+  });
+  assert.equal(parseRoutineDayExerciseTimerUpdateValues(form({ exerciseTimerEnabled: "true", exerciseTimerMode: "stopwatch" })).ok, false);
 });

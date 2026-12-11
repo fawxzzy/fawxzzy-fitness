@@ -37,6 +37,13 @@ import {
 } from "@/lib/progression-schema-compat";
 import { rollbackAppendedRoutineDay, rollbackDuplicatedRoutine } from "@/lib/routine-copy-rollback";
 import {
+  hasRoutineDayExerciseTimerColumns,
+  isMissingRoutineDayExerciseTimerColumnError,
+  omitRoutineDayExerciseTimerColumns,
+  pickRoutineDayExerciseTimerCopyValues,
+  ROUTINE_DAY_EXERCISE_TIMER_SELECT,
+} from "@/lib/routine-day-exercise-timer";
+import {
   cloneWorkoutPlanIntoRoutineDay,
   ensureWorkoutPlanForRoutineDay,
   isMissingWorkoutPlanTableError,
@@ -76,6 +83,9 @@ const ROUTINE_DAY_EXERCISE_COPY_SELECT_LEGACY = "exercise_id, position, target_s
 const ROUTINE_DAY_EXERCISE_COPY_SELECT_WITH_PROGRESSION = `${ROUTINE_DAY_EXERCISE_COPY_SELECT_LEGACY}, progression_playbook_id, progression_playbook_config, workout_plan_template_exercise_id`;
 const ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_LEGACY = `routine_day_id, ${ROUTINE_DAY_EXERCISE_COPY_SELECT_LEGACY}`;
 const ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_PROGRESSION = `routine_day_id, ${ROUTINE_DAY_EXERCISE_COPY_SELECT_WITH_PROGRESSION}`;
+// Duplicate routine reads the timer setup too, so the copy keeps it; before the timer migration it falls back to
+// the progression select (copy site registry: src/lib/routine-day-exercise-copy-sites.ts).
+const ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_TIMER = `${ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_PROGRESSION}, ${ROUTINE_DAY_EXERCISE_TIMER_SELECT}`;
 
 async function reindexRoutineDaysDirect(args: {
   supabase: Awaited<ReturnType<typeof supabaseServer>>;
@@ -372,16 +382,32 @@ async function cloneLegacyRoutineDayExercisesIntoDestination(args: {
     notes: exercise.notes,
     progression_playbook_id: exercise.progression_playbook_id ?? null,
     progression_playbook_config: (exercise.progression_playbook_config ?? null) as Json,
+    // Source rows come from a select("*") load, so the timer setup is on them once the migration is applied.
+    ...pickRoutineDayExerciseTimerCopyValues(exercise as Parameters<typeof pickRoutineDayExerciseTimerCopyValues>[0]),
   }));
 
-  let insertResult = await args.supabase
-    .from("routine_day_exercises")
-    .insert(insertPayload);
+  return insertRoutineDayExerciseCopiesWithCompat(args.supabase, insertPayload);
+}
 
-  if (insertResult.error && isMissingProgressionPlaybookColumnError(insertResult.error)) {
-    insertResult = await args.supabase
-      .from("routine_day_exercises")
-      .insert(insertPayload.map((payload) => omitProgressionPlaybookColumns(payload)));
+/**
+ * Inserts copied planned rows, retrying without the optional column groups an older database lacks: the timer
+ * columns (20261211000000) and the progression columns (045). Each group is dropped at most once.
+ */
+async function insertRoutineDayExerciseCopiesWithCompat(
+  supabase: Awaited<ReturnType<typeof supabaseServer>>,
+  rows: Array<Record<string, unknown>>,
+) {
+  let payload = rows;
+  let insertResult = await supabase.from("routine_day_exercises").insert(payload as never);
+  for (let attempt = 0; attempt < 2 && insertResult.error; attempt += 1) {
+    if (isMissingRoutineDayExerciseTimerColumnError(insertResult.error) && payload.some(hasRoutineDayExerciseTimerColumns)) {
+      payload = payload.map((row) => omitRoutineDayExerciseTimerColumns(row));
+    } else if (isMissingProgressionPlaybookColumnError(insertResult.error)) {
+      payload = payload.map((row) => omitProgressionPlaybookColumns(row));
+    } else {
+      break;
+    }
+    insertResult = await supabase.from("routine_day_exercises").insert(payload as never);
   }
 
   return { error: insertResult.error };
@@ -856,6 +882,7 @@ export async function duplicateRoutineDayAction(formData: FormData): Promise<Dup
     userId: user.id,
     templateId: sourceContext.template.id,
     targetRoutineDayId: destinationDay.id,
+    timerSourceRoutineDayId: sourceContext.sourceDay?.id ?? null,
   });
 
   if (templateCloneResult.error) {
@@ -1085,6 +1112,7 @@ export async function populateRoutineDayFromSourceAction(formData: FormData): Pr
     userId: user.id,
     templateId: sourceContext.template.id,
     targetRoutineDayId: targetDay.id,
+    timerSourceRoutineDayId: sourceContext.sourceDay?.id ?? null,
   });
 
   if (templateCloneResult.error) {
@@ -1340,14 +1368,21 @@ export async function duplicateRoutineAction(formData: FormData): Promise<Create
   }
 
   const sourceDayIds = sourceDays.map((day) => day.id);
-  const { data: sourceExercisesWithProgression, error: sourceExercisesWithProgressionError } = sourceDayIds.length > 0
-    ? await supabase
-        .from("routine_day_exercises")
-        .select(ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_PROGRESSION)
-        .in("routine_day_id", sourceDayIds)
-        .eq("user_id", user.id)
-        .order("position", { ascending: true })
+  const selectSourceExercises = (columns: string) => supabase
+    .from("routine_day_exercises")
+    .select(columns)
+    .in("routine_day_id", sourceDayIds)
+    .eq("user_id", user.id)
+    .order("position", { ascending: true });
+  let sourceExercisesWithTimer = sourceDayIds.length > 0
+    ? await selectSourceExercises(ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_TIMER)
     : { data: [], error: null };
+  if (sourceExercisesWithTimer.error && isMissingRoutineDayExerciseTimerColumnError(sourceExercisesWithTimer.error)) {
+    // Timer migration not applied: copy without the timer setup (there is none to copy).
+    sourceExercisesWithTimer = await selectSourceExercises(ROUTINE_DAY_EXERCISE_ROUTINE_COPY_SELECT_WITH_PROGRESSION);
+  }
+  const sourceExercisesWithProgression = sourceExercisesWithTimer.data as unknown as Array<Record<string, unknown> & { routine_day_id: string }> | null;
+  const sourceExercisesWithProgressionError = sourceExercisesWithTimer.error;
   const sourceExercisesLegacyFallback = sourceExercisesWithProgressionError && isMissingProgressionPlaybookColumnError(sourceExercisesWithProgressionError)
     ? await supabase
         .from("routine_day_exercises")
@@ -1387,23 +1422,16 @@ export async function duplicateRoutineAction(formData: FormData): Promise<Create
         return [];
       }
 
+      // The timer setup is re-picked so an Off row names no timer column (same insert as before the migration).
       return [{
-        ...exercise,
+        ...omitRoutineDayExerciseTimerColumns(exercise as Record<string, unknown>),
+        ...pickRoutineDayExerciseTimerCopyValues(exercise as Parameters<typeof pickRoutineDayExerciseTimerCopyValues>[0]),
         user_id: user.id,
         routine_day_id: destinationDayId,
       }];
     });
 
-    let { error: copyExercisesError } = await supabase
-      .from("routine_day_exercises")
-      .insert(copiedExercises);
-
-    if (copyExercisesError && isMissingProgressionPlaybookColumnError(copyExercisesError)) {
-      const fallback = await supabase
-        .from("routine_day_exercises")
-        .insert(copiedExercises.map((exercise) => omitProgressionPlaybookColumns(exercise)));
-      copyExercisesError = fallback.error;
-    }
+    const { error: copyExercisesError } = await insertRoutineDayExerciseCopiesWithCompat(supabase, copiedExercises);
 
     if (copyExercisesError) {
       await rollbackDuplicatedRoutine({

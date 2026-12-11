@@ -19,6 +19,7 @@ import { resolveEditDayAutoProgressionState } from "@/lib/edit-day-progression";
 import { isMissingProgressionPlaybookColumnError, isMissingRoutineDefaultProgressionColumnError } from "@/lib/progression-schema-compat";
 import { loadAccessibleRoutineIdsForCurrentTier } from "@/lib/pro-tier-access";
 import { loadCanonicalExerciseCatalog } from "@/lib/routine-day-loader";
+import { resolveRoutineDayExerciseTimerSupport } from "@/lib/routine-day-exercise-timer";
 import { getRoutineDayCreateHref, getRoutineDayEditHref, resolveRoutineDayEditBackHref } from "@/lib/routine-day-navigation";
 import type { SetFlowDirection } from "@/lib/set-flow-directions";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -104,6 +105,14 @@ export default async function RoutineDayEditorPage(props: PageProps) {
     supabase,
     userId: user.id,
   });
+  // Offer the Exercise Timer setup in each card only once routine_day_exercises has the timer columns (same probe as
+  // the Add exercise page).
+  const exerciseTimerProbe = await supabase
+    .from("routine_day_exercises")
+    .select("exercise_timer_enabled")
+    .eq("user_id", user.id)
+    .limit(1);
+  const exerciseTimerSupported = resolveRoutineDayExerciseTimerSupport(exerciseTimerProbe);
   const exerciseNameMap = await getExerciseNameMap();
   const { canonicalExerciseIdByRawId, exerciseDetailsById } = await loadCanonicalExerciseCatalog({
     supabase,
@@ -189,6 +198,9 @@ export default async function RoutineDayEditorPage(props: PageProps) {
         targetCalories: exercise.target_calories,
         progressionPlaybookId: exercise.progression_playbook_id ?? null,
         progressionPlaybookConfig: exercise.progression_playbook_config ?? null,
+        exerciseTimerEnabled: exercise.exercise_timer_enabled === true,
+        exerciseTimerMode: exercise.exercise_timer_mode ?? null,
+        exerciseTimerTargetSeconds: exercise.exercise_timer_target_seconds ?? null,
       },
     };
   });
@@ -267,6 +279,7 @@ export default async function RoutineDayEditorPage(props: PageProps) {
           workoutPlanId={day.workout_plan_template_id ?? null}
           requiresWorkoutPlanEditDecision={Boolean(day.workout_plan_template_edit_choice_required)}
           existingWorkoutPlanNames={existingWorkoutPlanNames}
+          exerciseTimerSupported={exerciseTimerSupported}
         />
       </DetailScreenScaffold>
     </AppShell>
