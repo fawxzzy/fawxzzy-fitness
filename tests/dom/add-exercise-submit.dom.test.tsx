@@ -8,6 +8,7 @@ import { SessionQuickAddExerciseForm } from "../../src/app/session/[id]/SessionQ
 import { EditDayAddExerciseScreen } from "../../src/app/routines/[id]/edit/day/[dayId]/EditDayAddExerciseScreen.tsx";
 import { detailScreenFixtureExercises, detailScreenFixtureStats } from "../../src/app/dev/detail-screens/fixtureData.ts";
 import type { ActionResult } from "../../src/lib/action-result.ts";
+import { EXERCISE_TIMER_UNAVAILABLE_MESSAGE } from "../../src/lib/add-exercise-error-copy.ts";
 
 afterEach(() => cleanup());
 
@@ -185,4 +186,25 @@ test("Routine day Add exercise: with timer columns the setup shows, starts Off, 
   assert.equal(received[0]?.get("routineDayId"), "d1");
   assert.equal(received[0]?.get("exerciseTimerEnabled"), "true");
   assert.equal(received[0]?.get("exerciseTimerMode"), "count_up");
+});
+
+test("Routine day Add exercise: 'timers aren't available yet' shows in the in-flow notice, never as inline red text", async () => {
+  let attempts = 0;
+  renderRoutineDayForm(async () => {
+    attempts += 1;
+    return { ok: false, error: EXERCISE_TIMER_UNAVAILABLE_MESSAGE } as ActionResult;
+  }, true);
+  selectExercise();
+  fireEvent.click(document.querySelector("[data-exercise-timer-setup] [data-segmented-control-value=\"on\"]") as Element);
+  fireEvent.click(addButton());
+  await waitFor(() => assert.equal(attempts, 1));
+
+  const shown = await screen.findByText(EXERCISE_TIMER_UNAVAILABLE_MESSAGE);
+  assert.ok(shown.closest('[data-app-notice-stack="true"], [data-app-notice-flow-stack="true"]'), "the message is in the notice system");
+  assert.equal(screen.getAllByText(EXERCISE_TIMER_UNAVAILABLE_MESSAGE).length, 1, "the message is shown once, only in the notice");
+  const form = document.getElementById("routine-day-add-exercise-form") as HTMLFormElement;
+  assert.ok(form, "the add form is on screen");
+  assert.equal(form.querySelectorAll("[role='alert'], [class*='danger'], [class*='text-red'], [class*='error-text']").length, 0, "no inline error element in the form");
+  assert.equal((form.textContent ?? "").includes("aren't available"), false, "no inline error text in the form");
+  await waitFor(() => assert.equal(addButton().getAttribute("aria-busy"), "false"));
 });

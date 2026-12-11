@@ -8,7 +8,8 @@
 --   fn_prosrc_md5 = 2718af4456a94c4130938935735c9c9f (20261106000000 body applied from an LF file)
 --                or 3c3a522cf13e2bcf5c600ddf13c917c5 (same body applied from a CRLF checkout).
 --   Any other fn_prosrc_md5 means the live function is NOT the repo body: stop, the
---   rollback would restore a different function than the one live now.
+--   rollback would restore a different function than the one live now. The apply's
+--   preflight enforces the same check (it also accepts its own body, for a re-apply).
 -- Keep rde_total, rde_policy_count and in_progress_total for the readback comparison.
 select
   (select count(*) from information_schema.tables where table_schema = 'fitness' and table_name = 'routine_day_exercises') as rde_table_present,

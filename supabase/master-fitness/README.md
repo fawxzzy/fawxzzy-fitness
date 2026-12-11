@@ -76,7 +76,7 @@ setup existed anywhere before. Repo-chain twin:
 `supabase/migrations/20261211000000_routine_day_exercise_timer_v1.sql`.
 
 Files: `.sql` (apply; sha256 of the committed LF blob
-`dc449f24b927a6e24f90c5390261cdb1f233c549f8c4fd3ae2d8b749475df0a7`),
+`bcae2e272bcad76ae697e1bbbdd0138c3308236978d7aea5e638ebc470b4385e`),
 `.preimage.sql` and `.readback.sql` (read-only, aggregate counts and catalog
 facts only), `.rollback-preimage.sql` (read-only list of rows holding a timer
 setup, to keep with the rollback receipt), `.rollback.sql`.
@@ -94,7 +94,9 @@ Order of operations:
    should be 0 (the apply waits at most 5 s for its locks, then aborts cleanly).
 2. Approve the apply file hash; apply it (one transaction; idempotent; a
    preflight aborts with `ROUTINE_DAY_EXERCISE_TIMER_V1_PREFLIGHT` and changes
-   nothing when a prerequisite is missing or a column exists with another type).
+   nothing when a prerequisite is missing, a column exists with another type,
+   or the live function's `md5(prosrc)` is none of the two 20261106 values above
+   and this package's own two values from step 3).
 3. Run the readback; require 3 columns and 3 constraints, types boolean / NO /
    default false, text / YES, integer / YES, `rde_timer_enabled_total = 0`,
    `rde_total` and `rde_policy_count` equal to the preimage, `fn_prosrc_md5` =
@@ -116,5 +118,6 @@ routine, day, exercise or session row is deleted. Idempotent.
 
 Scratch test (pinned PGlite 0.5.13, not in CI): apply, readback, re-apply,
 copy, request-body injection ignored, constraint failures, guard failures,
-rollback, rollback re-run, re-apply and three preflight-abort databases all
-passed before this package was proposed.
+rollback, rollback re-run, re-apply and four preflight-abort databases
+(including a hand-edited live function body) all passed (39/39) before this
+package was proposed.

@@ -100,6 +100,12 @@ test("master apply package is fitness-only, transactional, guarded, idempotent a
   assert.match(code, /^\s*begin;/m);
   assert.match(code, /set local lock_timeout = '5s';/);
   assert.match(code, /routine_day_exercise_timer_v1_preflight/);
+  // The live function body must be a known one (previous body or this body, LF or CRLF apply) before it is replaced.
+  assert.match(code, /select md5\(p\.prosrc\)\s+into v_missing\s+from pg_catalog\.pg_proc as p/);
+  for (const md5 of ["2718af4456a94c4130938935735c9c9f", "3c3a522cf13e2bcf5c600ddf13c917c5", "398116955594fb39dd9a797ba7e8b9b6", "08c54cac06695970c232aefcc0288abe"]) {
+    assert.ok(code.includes(`'${md5}'`), `checksum guard is missing ${md5}`);
+  }
+  assert.match(code, /has an unexpected body/);
   assert.equal((code.match(/add column if not exists exercise_timer_/g) ?? []).length, 3);
   for (const constraint of ["routine_day_exercises_timer_mode_check", "routine_day_exercises_timer_target_check", "routine_day_exercises_timer_enabled_config_check"]) {
     assert.match(code, new RegExp(`drop constraint if exists ${constraint},\\s+add constraint ${constraint}`));

@@ -21,7 +21,9 @@
 -- Properties:
 --   * single transaction: any failure leaves the database unchanged;
 --   * a preflight guard aborts with a clear message when the session_exercises
---     timer columns or the current function are missing, or when a routine day
+--     timer columns or the current function are missing, when the live function
+--     body (md5(prosrc)) is neither the 20261106000000 body nor this package's
+--     own body (LF or CRLF apply), or when a routine day
 --     timer column already exists with another type; it never edits data;
 --   * lock_timeout 5s: the apply aborts instead of queueing app traffic behind a
 --     long transaction (re-run later);
@@ -63,6 +65,24 @@ begin
   if to_regprocedure('fitness.start_session_from_day_v1(uuid, uuid, uuid, text, text, jsonb)') is null then
     raise exception using
       message = 'ROUTINE_DAY_EXERCISE_TIMER_V1_PREFLIGHT: fitness.start_session_from_day_v1 is missing; apply 20261106000000_session_start_atomicity_fitness_v1 first.';
+  end if;
+
+  -- The live body must be the 20261106000000 body (LF or CRLF apply) or this
+  -- package's own body (re-apply). Anything else is an unknown edit this
+  -- package would silently overwrite: stop instead.
+  select md5(p.prosrc)
+  into v_missing
+  from pg_catalog.pg_proc as p
+  where p.oid = to_regprocedure('fitness.start_session_from_day_v1(uuid, uuid, uuid, text, text, jsonb)');
+
+  if v_missing not in (
+    '2718af4456a94c4130938935735c9c9f', -- 20261106000000 body, LF apply
+    '3c3a522cf13e2bcf5c600ddf13c917c5', -- 20261106000000 body, CRLF apply
+    '398116955594fb39dd9a797ba7e8b9b6', -- this package's body, LF apply (re-apply)
+    '08c54cac06695970c232aefcc0288abe'  -- this package's body, CRLF apply (re-apply)
+  ) then
+    raise exception using
+      message = 'ROUTINE_DAY_EXERCISE_TIMER_V1_PREFLIGHT: fitness.start_session_from_day_v1 has an unexpected body (md5(prosrc) ' || v_missing || '); stop and inspect.';
   end if;
 
   select string_agg(c.column_name || ' is ' || c.data_type, ', ' order by c.column_name)
