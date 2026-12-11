@@ -27,6 +27,10 @@ const previewDays = [
   { id: "p1", dayIndex: 1, title: "Hunt", weekdayLabel: "Mon", isRest: false, exerciseCount: 8 },
   { id: "p2", dayIndex: 2, title: "Forge", weekdayLabel: "Tue", isRest: false, exerciseCount: 8 },
   { id: "p3", dayIndex: 3, title: "Rest", weekdayLabel: "Wed", isRest: true, exerciseCount: 0 },
+  { id: "p4", dayIndex: 4, title: "Pull", weekdayLabel: "Thu", isRest: false, exerciseCount: 7 },
+  { id: "p5", dayIndex: 5, title: "Legs", weekdayLabel: "Fri", isRest: false, exerciseCount: 9 },
+  { id: "p6", dayIndex: 6, title: "Core", weekdayLabel: "Sat", isRest: false, exerciseCount: 5 },
+  { id: "p7", dayIndex: 7, title: "Rest", weekdayLabel: "Sun", isRest: true, exerciseCount: 0 },
 ];
 
 const routines = [

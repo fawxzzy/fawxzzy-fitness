@@ -153,7 +153,7 @@ export function RoutineBrowseCard({
         meta={<CardMeta items={metaItems} />}
         chips={routine.isActive ? <CardChips><CardStatusChip status="active" /></CardChips> : undefined}
         interaction={onPress ? { kind: "press", onPress } : { kind: "none" }}
-        trailing={hasActions ? <Menu label={`Actions for ${routine.name}`} items={menuItems} minWidth={80} /> : undefined}
+        trailing={hasActions ? <Menu label={`Actions for ${routine.name}`} items={menuItems} minWidth={80} presentation={previewDays.length > 0 ? "sheet" : "popover"} /> : undefined}
       />
       {previewDays.length > 0 ? (
         <div className="px-4 pb-3">
