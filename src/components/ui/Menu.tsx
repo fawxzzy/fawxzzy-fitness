@@ -3,6 +3,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 
 // The ONE action menu (docs/ui/FOUNDATION.md "Menu"): a 44x44 trigger, usually top right on a card or header, that
@@ -13,7 +14,11 @@ import { cn } from "@/lib/cn";
 // The panel is portaled to <body> (z 115 = --z-menu) so toasts never cover it and a sheet (120) always does.
 // Placement (resolveMenuPlacement): below the trigger and right-aligned; flips above when there is no room below;
 // always clamped inside the viewport (8px margin). Callers keep the panel compact (minWidth) so it covers as little
-// of the object as possible (the routine card passes 128, so it stays clear of the week cells beside the trigger).
+// of the object as possible (the routine card passes 80, so it stays clear of the week cells beside the trigger).
+
+// presentation="sheet": the same rows open in the ONE bottom sheet (Sheet.tsx) instead of a popover. Use it where a
+// popover would cover the object it acts on or crowd a dense card: the routine card with a 7-day week strip
+// (Zac 2026-12-11) passes it, so at 320px the rows are full-width 44px targets that never clip or overlap the strip.
 
 export type MenuItemTone = "default" | "danger";
 
@@ -37,6 +42,8 @@ export type MenuProps = {
   onOpenChange?: (open: boolean) => void;
   /** Panel min width in px (default 176). */
   minWidth?: number;
+  /** "popover" (default) anchors under the trigger; "sheet" opens the rows in a bottom sheet titled with `label`. */
+  presentation?: "popover" | "sheet";
 };
 
 export const menuTokens = {
@@ -133,7 +140,8 @@ function KebabIcon() {
   );
 }
 
-export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange, minWidth = 176 }: MenuProps) {
+export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange, minWidth = 176, presentation = "popover" }: MenuProps) {
+  const isSheet = presentation === "sheet";
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -180,15 +188,15 @@ export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || isSheet) return;
     place();
     // Second pass with the real panel size (the first render had no panel to measure).
     const frame = window.requestAnimationFrame(place);
     return () => window.cancelAnimationFrame(frame);
-  }, [open, place]);
+  }, [open, isSheet, place]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isSheet) return;
 
     const firstEnabled = items.findIndex((item) => !item.disabled);
     if (firstEnabled >= 0) itemRefs.current[firstEnabled]?.focus();
@@ -220,7 +228,7 @@ export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange
     };
     // Focus entry and listeners belong to one open; items are read at open time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, close, place]);
+  }, [open, isSheet, close, place]);
 
   const handlePanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Tab") {
@@ -241,7 +249,38 @@ export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange
     }
   };
 
-  const panel = open ? (
+  const sheet = isSheet ? (
+    <Sheet
+      open={open}
+      title={label}
+      onClose={() => close(true)}
+      initialFocusSelector="[data-menu-item]:not([disabled])"
+      dialogProps={{ "data-menu-sheet": "" }}
+      contentClassName="px-2 pb-3"
+    >
+      <div role="menu" aria-label={label} data-menu-sheet-rows="">
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            data-menu-item={item.id}
+            className={cn(menuTokens.row, "mx-0 w-full", item.tone === "danger" ? menuTokens.rowDanger : menuTokens.rowDefault)}
+            onClick={() => {
+              close(true);
+              item.onSelect();
+            }}
+          >
+            {item.icon ? <span aria-hidden="true" className={menuTokens.icon}>{item.icon}</span> : null}
+            <span className="truncate">{item.label}</span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  ) : null;
+
+  const panel = open && !isSheet ? (
     <div
       ref={panelRef}
       id={menuId}
@@ -284,9 +323,9 @@ export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange
         ref={triggerRef}
         type="button"
         aria-label={label}
-        aria-haspopup="menu"
+        aria-haspopup={isSheet ? "dialog" : "menu"}
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open && !isSheet ? menuId : undefined}
         data-menu-trigger=""
         className={cn(menuTokens.trigger, triggerClassName)}
         onClick={() => (open ? close(false) : setOpenState(true))}
@@ -295,6 +334,7 @@ export function Menu({ label, items, triggerIcon, triggerClassName, onOpenChange
         {triggerIcon ?? <KebabIcon />}
       </button>
       {panel && typeof document !== "undefined" ? createPortal(panel, document.body) : null}
+      {sheet}
     </>
   );
 }

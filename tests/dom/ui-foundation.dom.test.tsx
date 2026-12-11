@@ -78,6 +78,43 @@ test("Menu: opens on tap, arrow keys skip disabled rows, Escape closes and retur
   assert.deepEqual(picked, []);
 });
 
+test("Menu presentation=sheet: rows render inside the Sheet dialog as 44px menu items, first row has focus, Escape closes and focus returns to the trigger", async () => {
+  const picked: string[] = [];
+  withProviders(
+    <Menu
+      label="Actions for Atlas"
+      presentation="sheet"
+      items={[
+        { id: "edit", label: "Edit", onSelect: () => picked.push("edit") },
+        { id: "delete", label: "Delete", tone: "danger", onSelect: () => picked.push("delete") },
+      ]}
+    />,
+  );
+  const trigger = screen.getByRole("button", { name: "Actions for Atlas" });
+  assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
+  fireEvent.click(trigger);
+
+  const dialog = await screen.findByRole("dialog");
+  assert.ok(dialog.hasAttribute("data-menu-sheet"), "the rows live in the Sheet dialog, not a popover panel");
+  assert.ok(document.querySelector("[data-menu-panel]") === null, "no popover panel in sheet mode");
+  const rows = screen.getAllByRole("menuitem");
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.ok(dialog.contains(row), "row is inside the dialog");
+    assert.match(row.className, /(^| )h-11( |$)/, "44px row");
+  }
+  await waitFor(() => assert.ok(document.activeElement === rows[0], "focus enters the first row"));
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => assert.ok(screen.queryByRole("dialog") === null, "Escape closes the sheet"));
+  assert.ok(document.activeElement === trigger, "focus returns to the trigger");
+  assert.deepEqual(picked, []);
+
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  assert.deepEqual(picked, ["delete"]);
+});
+
 test("Menu: an outside tap closes without selecting or activating what is under it; a row tap selects and closes", () => {
   const picked: string[] = [];
   let outsideClicks = 0;

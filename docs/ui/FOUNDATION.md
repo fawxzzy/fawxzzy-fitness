@@ -76,6 +76,10 @@ Placement is resolved by the pure `resolveMenuPlacement`: right-aligned under th
 below, and always clamped inside the viewport (8px margin). A caller whose panel sits over content it should not cover passes a
 compact `minWidth` (the routine card uses 80, so the Delete panel stays clear of the day chips at 390 and 320).
 
+`presentation="sheet"` opens the same rows in the one `Sheet` (title = `label`, full-width 44px rows, focus on the first row, Escape and
+scrim close, focus returns to the trigger; the trigger reports `aria-haspopup="dialog"`). The routine card uses it whenever it shows a
+week strip (Zac 2026-12-11), so the menu never covers the day cells at 320; a card without a strip keeps the popover.
+
 ### Chips (`src/components/ui/Chip.tsx`)
 
 - `Chip`: a non-interactive label/badge. `tone`: `neutral`, `accent`, `success`, `attention`, `danger`; `variant`:

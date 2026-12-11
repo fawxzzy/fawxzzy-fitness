@@ -74,3 +74,14 @@ test("routine card: inactive routines get the neutral tone, no chip, and no week
   assert.doesNotMatch(html, /data-routine-week-strip/);
   assert.doesNotMatch(html, /<button/, "static (offline) card has no tap target");
 });
+
+test("routine card: a card with a week strip opens its kebab as a bottom sheet; a card without one keeps the popover (Zac 2026-12-11)", () => {
+  const actions = [{ key: "set-active", label: "Set Active", intent: "toggle" as const, onPress: () => {} }];
+  const withStrip = renderToStaticMarkup(<RoutineBrowseCard routine={routine} onPress={() => {}} actions={actions} />);
+  const noStrip = renderToStaticMarkup(
+    <RoutineBrowseCard routine={routine} onPress={() => {}} actions={actions} showPreviewDays={false} />,
+  );
+
+  assert.match(withStrip, /data-menu-trigger=""[^>]*aria-haspopup="dialog"|aria-haspopup="dialog"[^>]*data-menu-trigger=""/);
+  assert.match(noStrip, /aria-haspopup="menu"/);
+});
