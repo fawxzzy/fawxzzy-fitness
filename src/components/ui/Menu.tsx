@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 // The panel is portaled to <body> (z 115 = --z-menu) so toasts never cover it and a sheet (120) always does.
 // Placement (resolveMenuPlacement): below the trigger and right-aligned; flips above when there is no room below;
 // always clamped inside the viewport (8px margin). Callers keep the panel compact (minWidth) so it covers as little
-// of the object as possible (the routine card passes 128, so it stays clear of the week cells beside the trigger).
+// of the object as possible (the routine card passes 80, so it stays clear of the week cells beside the trigger).
 
 // presentation="sheet": the same rows open in the ONE bottom sheet (Sheet.tsx) instead of a popover. Use it where a
 // popover would cover the object it acts on or crowd a dense card: the routine card with a 7-day week strip
