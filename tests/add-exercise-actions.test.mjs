@@ -493,3 +493,75 @@ test("routine add: a failed linked-day insert after the plan row was written und
   assert.deepEqual(await noPlan.addRoutineDayExerciseAction(routineFields({ workoutPlanTemplateSyncMode: "sync" })), { ok: false, error: "plan insert failed" });
   assert.equal(noPlan.calls.some((call) => call.op === "delete"), false);
 });
+
+// ---------------------------------------------------------------- routine add: Exercise Timer setup (2026-12-11)
+
+const routineTimerMissing = {
+  data: null,
+  error: { code: "PGRST204", message: "Could not find the 'exercise_timer_enabled' column of 'routine_day_exercises' in the schema cache" },
+};
+
+test("routine add: timer Off never names the timer columns (same insert as before the migration)", async () => {
+  const { addRoutineDayExerciseAction, inserts } = loadRoutineAction();
+  assert.deepEqual(await addRoutineDayExerciseAction(routineFields({ exerciseTimerEnabled: "false", exerciseTimerMode: "count_up" })), { ok: true });
+  for (const column of ["exercise_timer_enabled", "exercise_timer_mode", "exercise_timer_target_seconds"]) {
+    assert.equal(column in inserts[0].values, false, `${column} named with the timer Off`);
+  }
+});
+
+test("routine add: timer On saves the setup on the day row (config only, no run state)", async () => {
+  const { addRoutineDayExerciseAction, inserts } = loadRoutineAction();
+  assert.deepEqual(await addRoutineDayExerciseAction(routineFields({ exerciseTimerEnabled: "true", exerciseTimerMode: "count_up", exerciseTimerTargetSeconds: "" })), { ok: true });
+  assert.equal(inserts[0].values.exercise_timer_enabled, true);
+  assert.equal(inserts[0].values.exercise_timer_mode, "count_up");
+  assert.equal(inserts[0].values.exercise_timer_target_seconds, null);
+  for (const runColumn of ["exercise_timer_status", "exercise_timer_elapsed_seconds", "exercise_timer_started_at", "exercise_timer_completed_at"]) {
+    assert.equal(runColumn in inserts[0].values, false, `${runColumn} is session-only`);
+  }
+});
+
+test("routine add: an invalid timer setup is refused before any database call", async () => {
+  const { addRoutineDayExerciseAction, inserts, calls } = loadRoutineAction();
+  const result = await addRoutineDayExerciseAction(routineFields({ exerciseTimerEnabled: "true", exerciseTimerMode: "stopwatch" }));
+  assert.equal(result.ok, false);
+  assert.equal(inserts.length, 0);
+  assert.equal(calls.filter((call) => call.op !== "select").length, 0);
+});
+
+test("routine add: timer On before the migration answers the plain timer notice, retries nothing and keeps no orphan custom exercise", async () => {
+  const library = loadRoutineAction({ insertResults: [routineTimerMissing] });
+  assert.deepEqual(
+    await library.addRoutineDayExerciseAction(routineFields({ exerciseTimerEnabled: "true", exerciseTimerMode: "count_up" })),
+    { ok: false, error: EXERCISE_TIMER_UNAVAILABLE_MESSAGE },
+  );
+  assert.equal(library.inserts.length, 1, "never silently drops the timer the member turned on");
+
+  const custom = loadRoutineAction({ respond: createRespond, insertResults: [routineTimerMissing] });
+  const result = await custom.addRoutineDayExerciseAction(routineCustomFields({ exerciseTimerEnabled: "true", exerciseTimerMode: "count_up" }));
+  assert.deepEqual(result, { ok: false, error: EXERCISE_TIMER_UNAVAILABLE_MESSAGE });
+  assert.doesNotMatch(result.error, /column|schema|migration/i);
+  assert.equal(deletesOf(custom.calls).length, 1);
+});
+
+test("routine add: the timer setup goes on every linked day row but never on the shared plan template row", async () => {
+  const day = { id: "day-1", workout_plan_template_id: "plan-1" };
+  const other = { id: "day-2", workout_plan_template_id: "plan-1" };
+  const respond = (call) => (call.table === "workout_plan_template_exercises" && call.op === "insert" ? { data: { id: "tpl-ex-1" }, error: null } : undefined);
+  const { addRoutineDayExerciseAction, inserts, calls } = loadRoutineAction({
+    respond,
+    dayResult: { data: day, error: null },
+    daysResult: { data: [day, other], error: null },
+  });
+  assert.deepEqual(await addRoutineDayExerciseAction(routineFields({
+    workoutPlanTemplateSyncMode: "sync",
+    exerciseTimerEnabled: "true",
+    exerciseTimerMode: "countdown",
+    exerciseTimerTargetSeconds: "90",
+  })), { ok: true });
+  assert.deepEqual(inserts.map((entry) => [entry.routineDayId, entry.values.exercise_timer_mode, entry.values.exercise_timer_target_seconds]), [
+    ["day-1", "countdown", 90],
+    ["day-2", "countdown", 90],
+  ]);
+  const templateInsert = calls.find((call) => call.table === "workout_plan_template_exercises" && call.op === "insert");
+  assert.equal(Object.keys(templateInsert.payload).some((key) => key.startsWith("exercise_timer_")), false);
+});

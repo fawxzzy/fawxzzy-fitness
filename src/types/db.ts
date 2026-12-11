@@ -184,6 +184,10 @@ export type RoutineDayExerciseRow = {
   default_unit?: FitnessDistanceUnit | null;
   notes: string | null;
   workout_plan_template_exercise_id?: string | null;
+  /** Exercise Timer setup, copied onto the session exercise at start (20261211000000_routine_day_exercise_timer_v1). */
+  exercise_timer_enabled?: boolean | null;
+  exercise_timer_mode?: "count_up" | "countdown" | null;
+  exercise_timer_target_seconds?: number | null;
 };
 
 export type WorkoutPlanTemplateRow = {

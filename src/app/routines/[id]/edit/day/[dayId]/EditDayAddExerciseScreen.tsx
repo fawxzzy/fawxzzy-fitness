@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ExerciseChooserAddFlowForm } from "@/components/exercises/ExerciseChooserAddFlowForm";
+import { ExerciseTimerSetup } from "@/components/session/ExerciseTimerSetup";
 import { ConfirmDestructiveModal } from "@/components/ui/ConfirmDestructiveModal";
 import { useToast } from "@/components/ui/ToastProvider";
 import { toastActionResult } from "@/lib/action-feedback";
@@ -55,6 +56,7 @@ export function EditDayAddExerciseScreen({
   requiresWorkoutPlanEditDecision = false,
   existingWorkoutPlanNames = [],
   dayName = null,
+  exerciseTimerSupported = false,
 }: {
   routineId: string;
   routineDayId: string;
@@ -85,6 +87,8 @@ export function EditDayAddExerciseScreen({
   existingWorkoutPlanNames?: Array<string | null | undefined>;
   /** Shown in the shared-day sheet title: "Save to <day name>". */
   dayName?: string | null;
+  /** True once routine_day_exercises has the Exercise Timer columns; the add page probes for them. */
+  exerciseTimerSupported?: boolean;
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -252,6 +256,7 @@ export function EditDayAddExerciseScreen({
         customExerciseEnabled
         backHref={backHref}
         addExerciseAction={wrappedAddExerciseAction}
+        additionalGoalExtraContent={exerciseTimerSupported ? <ExerciseTimerSetup /> : undefined}
         successMessage="Exercise added to the day."
         errorMessage="Could not add exercise to the day."
       />

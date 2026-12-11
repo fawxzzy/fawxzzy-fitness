@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { AppProviders, createRouterSpy } from "./providers.tsx";
 import { BottomActionsProvider, BottomActionsSlot } from "../../src/components/layout/bottom-actions.tsx";
 import { SessionQuickAddExerciseForm } from "../../src/app/session/[id]/SessionQuickAddExerciseForm.tsx";
+import { EditDayAddExerciseScreen } from "../../src/app/routines/[id]/edit/day/[dayId]/EditDayAddExerciseScreen.tsx";
 import { detailScreenFixtureExercises, detailScreenFixtureStats } from "../../src/app/dev/detail-screens/fixtureData.ts";
 import type { ActionResult } from "../../src/lib/action-result.ts";
 
@@ -130,4 +131,58 @@ test("Add exercise: without history there is no Same as last time button, only A
   assert.equal(screen.queryByRole("button", { name: "Same as last time" }), null);
   assert.equal(screen.queryByRole("button", { name: /Use Last/u }), null);
   assert.ok(addButton());
+});
+
+// ---------------------------------------------------------------- routine day Add exercise: Exercise Timer setup (2026-12-11)
+
+function renderRoutineDayForm(addExerciseAction: (formData: FormData) => Promise<ActionResult>, exerciseTimerSupported: boolean) {
+  const { router } = createRouterSpy();
+  render(
+    <AppProviders router={router} pathname="/routines/r1/edit/day/d1/add-exercise">
+      <BottomActionsProvider>
+        <EditDayAddExerciseScreen
+          routineId="r1"
+          routineDayId="d1"
+          dayIndex={1}
+          cycleLengthDays={4}
+          exercises={EXERCISES}
+          weightUnit="lbs"
+          addExerciseAction={addExerciseAction}
+          resolveWorkoutPlanDecisionAction={async () => ({ ok: true }) as ActionResult}
+          loadWorkoutPlanDecisionStateAction={async () => ({ ok: true }) as ActionResult}
+          exerciseStats={STATS}
+          backHref="/routines/r1/edit/day/d1"
+          exerciseTimerSupported={exerciseTimerSupported}
+        />
+        <BottomActionsSlot />
+      </BottomActionsProvider>
+    </AppProviders>,
+  );
+}
+
+test("Routine day Add exercise: the Exercise Timer setup is hidden until the day can store it", () => {
+  renderRoutineDayForm(async () => ({ ok: true }) as ActionResult, false);
+  selectExercise();
+  assert.equal(document.querySelector("[data-exercise-timer-setup]"), null);
+  assert.equal(document.querySelector('[name="exerciseTimerEnabled"]'), null);
+});
+
+test("Routine day Add exercise: with timer columns the setup shows, starts Off, and On is submitted with the day exercise", async () => {
+  const received: FormData[] = [];
+  renderRoutineDayForm(async (formData) => {
+    received.push(formData);
+    return { ok: true } as ActionResult;
+  }, true);
+  selectExercise();
+  assert.ok(document.querySelector("[data-exercise-timer-setup]"));
+  assert.equal((document.querySelector('[name="exerciseTimerEnabled"]') as HTMLInputElement).value, "false");
+  const onTab = document.querySelector("[data-exercise-timer-setup] [data-segmented-control-value=\"on\"]");
+  assert.ok(onTab, "the On option is rendered");
+  fireEvent.click(onTab);
+  assert.equal((document.querySelector('[name="exerciseTimerEnabled"]') as HTMLInputElement).value, "true");
+  fireEvent.click(addButton());
+  await waitFor(() => assert.equal(received.length, 1));
+  assert.equal(received[0]?.get("routineDayId"), "d1");
+  assert.equal(received[0]?.get("exerciseTimerEnabled"), "true");
+  assert.equal(received[0]?.get("exerciseTimerMode"), "count_up");
 });
