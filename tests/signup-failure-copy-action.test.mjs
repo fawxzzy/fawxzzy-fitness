@@ -132,6 +132,22 @@ test("rate limits, weak passwords and the public username guard keep their own f
   assert.equal(await failing({ code: "unexpected_failure", status: 500, message: "ACCOUNT_USERNAME_TAKEN" }).submit(), "/signup?error=username_taken");
 });
 
+// Zac 2026-12-24: the database trigger refuses a not-allowed name (SQLSTATE 22023, MAZER_USERNAME_INVALID, DETAIL
+// reason=<reason>). If that refusal ever arrives in the provider error the action maps it to the reason copy by machine
+// code, never forwarding the provider's text.
+test("a database name-rule refusal redirects with the fixed reason code, never the provider's text", async () => {
+  const refusal = (reason) => ({ code: "unexpected_failure", status: 500, message: "MAZER_USERNAME_INVALID", details: `reason=${reason}` });
+  assert.equal(await failing(refusal("blocked")).submit(), "/signup?error=username_blocked");
+  assert.equal(await failing(refusal("reserved")).submit(), "/signup?error=username_reserved");
+  assert.equal(await failing(refusal("letter")).submit(), "/signup?error=username_letter");
+  assert.equal(await failing(refusal("length")).submit(), "/signup?error=username_invalid");
+  const logged = failing(refusal("blocked"));
+  await logged.submit();
+  assert.ok(!JSON.stringify(logged.calls.logged).includes("MAZER_USERNAME_INVALID"));
+  // A generic database error with a username present stays the generic code (the existing generic notice).
+  assert.equal(await failing({ code: "unexpected_failure", status: 500, message: "Database error saving new user" }).submit({ username: "member-1" }), "/signup?error=signup_failed");
+});
+
 test("only the provider's machine code and status are logged: no message, no address", async () => {
   const h = failing({ ...alreadyRegistered, message: "User member@example.test already registered" });
   await h.submit({ email: "member@example.test" });

@@ -32,6 +32,10 @@ export const AUTH_MESSAGES = {
   "signin.resetdone": { tone: "success", text: "Password saved. Sign in with your new password." },
   "signin.callback": { tone: "error", text: "We could not finish signing you in. Sign in again." },
   "signup.taken": { tone: "error", text: "That username is taken. Try another." },
+  // Public-name rules (Zac 2026-12-24): say why and what to do; never the matched word, never a generated name.
+  "signup.nameblocked": { tone: "error", text: "That name is not allowed. Names are shown to other players, so some words are blocked. Pick a different name, then press Create account again." },
+  "signup.namereserved": { tone: "error", text: "That name is reserved. Pick a different name, then press Create account again." },
+  "signup.nameletter": { tone: "error", text: "Include at least one letter in your name, then press Create account again." },
   "signup.userinvalid": { tone: "error", text: "Use 2 to 15 letters, numbers, periods, underscores or hyphens." },
   "signup.emailinvalid": { tone: "error", text: "Enter a valid email address." },
   "signup.pwshort": { tone: "error", text: "Use at least 10 characters. A longer phrase works well." },
@@ -190,11 +194,32 @@ const SIGNUP_ERROR_NOTICE: Record<SignupErrorCode, AuthMessageId> = {
   username_invalid: "signup.userinvalid",
   email_invalid: "signup.emailinvalid",
   username_taken: "signup.taken",
+  username_blocked: "signup.nameblocked",
+  username_reserved: "signup.namereserved",
+  username_letter: "signup.nameletter",
   rate_limited: "signup.rate",
   weak_password: "signup.pwweak",
   email_exists: "signup.emailexists",
   signup_failed: "page.crash",
 };
+
+/**
+ * The notice for a name the precheck refused. length / charset reuse the existing rule sentence; blocked and reserved say
+ * why and what to do without naming the matched word. Never offers a generated name.
+ */
+export function signupNameReasonNoticeId(reason: "length" | "charset" | "letter" | "blocked" | "reserved"): AuthMessageId {
+  switch (reason) {
+    case "length":
+    case "charset":
+      return "signup.userinvalid";
+    case "letter":
+      return "signup.nameletter";
+    case "reserved":
+      return "signup.namereserved";
+    default:
+      return "signup.nameblocked";
+  }
+}
 
 /** Maps the already allow-listed /signup `error` text to a matrix id. */
 export function signupErrorNoticeId(resolvedError: string | null | undefined): AuthMessageId | null {

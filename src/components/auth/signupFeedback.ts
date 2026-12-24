@@ -19,6 +19,12 @@ export const SIGNUP_ERROR_COPY = {
   email_invalid: "Enter a valid email address.",
   // Usernames are public (shown on leaderboards), so naming this one is not a secret. Same sentence as the portal.
   username_taken: "That username is taken. Pick another one.",
+  // The public-name rules (leaderboard names; Zac 2026-12-24: block sign-up until the name is proper). Each says why and
+  // what to do, never which word matched, and never offers a generated name. Same sentences as the matrix ids
+  // signup.nameblocked / signup.namereserved / signup.nameletter.
+  username_blocked: "That name is not allowed. Names are shown to other players, so some words are blocked. Pick a different name, then press Create account again.",
+  username_reserved: "That name is reserved. Pick a different name, then press Create account again.",
+  username_letter: "Include at least one letter in your name, then press Create account again.",
   rate_limited: "Too many sign-up attempts. Please wait a few minutes and try again.",
   // The provider's password-strength check (leaked or guessable password). Says nothing about the account.
   weak_password: "That password is too easy to guess. Try another.",
@@ -91,15 +97,45 @@ function carriesUsernameTakenCode(record: Record<string, unknown>) {
   });
 }
 
+// Public-name rules (mazer.mazer_check_username_before_write, proposal mazer-minage-names-20261219): a refused name
+// raises SQLSTATE 22023 with message MAZER_USERNAME_INVALID and DETAIL `reason=<reason>`. When the database trigger's
+// refusal ever reaches the provider error, it maps to the same reason copy as the browser precheck. Machine code only;
+// an unknown reason falls to the "not allowed" copy (it never echoes the reason text or the name).
+const USERNAME_RULE_MACHINE_CODE = "MAZER_USERNAME_INVALID";
+const USERNAME_RULE_REASON_PATTERN = /reason=(length|charset|letter|blocked|reserved)\b/;
+
+function usernameRuleErrorCode(record: Record<string, unknown>): SignupErrorCode | null {
+  const texts = PROVIDER_TEXT_KEYS.map((key) => record[key]).filter((value): value is string => typeof value === "string");
+  if (!texts.some((text) => text.includes(USERNAME_RULE_MACHINE_CODE))) {
+    return null;
+  }
+  const reason = texts.map((text) => USERNAME_RULE_REASON_PATTERN.exec(text)?.[1]).find(Boolean);
+  switch (reason) {
+    case "length":
+    case "charset":
+      return "username_invalid";
+    case "letter":
+      return "username_letter";
+    case "reserved":
+      return "username_reserved";
+    default:
+      return "username_blocked";
+  }
+}
+
 /**
  * Classifies a provider sign-up rejection into a safe code. The provider's message is read only to classify; it is
- * never returned. Rate limits, weak passwords, the public username guard and an existing email (by machine code) get
+ * never returned. Rate limits, weak passwords, the public username guards and an existing email (by machine code) get
  * their own copy; every other rejection shares the one generic code.
  */
 export function classifySignupProviderError(error: unknown): SignupErrorCode {
   const record = asRecord(error);
   if (carriesUsernameTakenCode(record)) {
     return "username_taken";
+  }
+  const nameRuleCode = usernameRuleErrorCode(record);
+  if (nameRuleCode) {
+    return nameRuleCode;
   }
 
   const code = typeof record.code === "string" ? record.code : "";

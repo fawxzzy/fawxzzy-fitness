@@ -28,7 +28,10 @@ test("the error-code table is the small fixed allow-list, with the shared passwo
     "password_too_short",
     "rate_limited",
     "signup_failed",
+    "username_blocked",
     "username_invalid",
+    "username_letter",
+    "username_reserved",
     "username_taken",
     "weak_password",
   ]);
@@ -114,6 +117,32 @@ test("rate limits and the public username guard get their own safe codes", () =>
   assert.equal(classifySignupProviderError({ code: "user_already_exists", message: "User already registered" }), "email_exists");
   // Rate limits still win over an existing-email code, so the captcha/rate-limit path is unchanged.
   assert.equal(classifySignupProviderError({ code: "user_already_exists", status: 429 }), "rate_limited");
+});
+
+// Zac 2026-12-24: a blocked name never leaves a half-made account. The database trigger refuses it with SQLSTATE 22023,
+// message MAZER_USERNAME_INVALID and DETAIL reason=<reason>; if that ever reaches the provider error it maps to the same
+// reason copy as the browser precheck, by machine code, and the copy never names the matched word.
+test("a public-name refusal in the provider error maps to its reason copy, by machine code only", () => {
+  const refusal = (reason: string) => ({ code: "unexpected_failure", status: 500, message: "MAZER_USERNAME_INVALID", details: `reason=${reason}` });
+  assert.equal(classifySignupProviderError(refusal("blocked")), "username_blocked");
+  assert.equal(classifySignupProviderError(refusal("reserved")), "username_reserved");
+  assert.equal(classifySignupProviderError(refusal("letter")), "username_letter");
+  assert.equal(classifySignupProviderError(refusal("length")), "username_invalid");
+  assert.equal(classifySignupProviderError(refusal("charset")), "username_invalid");
+  // A refusal with an unknown reason still reads as "not allowed" and never echoes the reason text.
+  assert.equal(classifySignupProviderError(refusal("something-new")), "username_blocked");
+  assert.equal(classifySignupProviderError({ message: "ERROR: MAZER_USERNAME_INVALID DETAIL: reason=reserved" }), "username_reserved");
+  // The reason alone, without the machine code, decides nothing; a generic database error stays generic.
+  assert.equal(classifySignupProviderError({ message: "reason=blocked" }), "signup_failed");
+  assert.equal(classifySignupProviderError({ code: "unexpected_failure", status: 500, message: "Database error saving new user" }), "signup_failed");
+  for (const code of ["username_blocked", "username_reserved", "username_letter"] as const) {
+    assert.match(SIGNUP_ERROR_COPY[code], /name/);
+    assert.match(SIGNUP_ERROR_COPY[code], /Create account again\.$/);
+    assert.doesNotMatch(SIGNUP_ERROR_COPY[code], /try:|suggest|how about|\d/i);
+    assert.equal(buildSignupRedirectHref({ error: code }), `/signup?error=${code}`);
+  }
+  assert.equal(SIGNUP_ERROR_COPY.username_blocked, "That name is not allowed. Names are shown to other players, so some words are blocked. Pick a different name, then press Create account again.");
+  assert.equal(SIGNUP_ERROR_COPY.username_reserved, "That name is reserved. Pick a different name, then press Create account again.");
 });
 
 test("the provider's weak-password code gets its own safe code; message text alone never decides it", () => {
