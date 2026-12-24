@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "projectId": "fitness",
   "state": "active",
-  "updatedAt": "2026-11-26T21:19:54.000Z",
+  "updatedAt": "2026-12-12T06:12:41.000Z",
   "provenance": {
     "selectedOwnerSnapshot": { "recordCount": 55, "stableCardCount": 37, "sha256": "81dfbcc05dd3169bac7602f5840c716bcab3d8eec744d22e3a8939eb5341e85c" },
     "deferredBoardJournal": {
@@ -15,7 +15,7 @@
     },
     "researchCandidateImport": { "recordCount": 64, "adoptedCount": 0, "stableIdOverlapCount": 0, "sha256": "6bdeb360433a8413edda9e7f094728120f37eae2f9223e4cca00a975e1d6dca1" },
     "excludedOwnerRecords": { "recordCount": 18, "reason": "missing stable Fitness card identity or belongs to another product" },
-    "boardSync": { "at": "2026-11-26T21:19:54.000Z", "appliedEventCount": 75, "lastEventId": "dfaa3b63e267" }
+    "boardSync": { "at": "2026-12-12T06:12:41.000Z", "appliedEventCount": 78, "lastEventId": "ce5d999adb57" }
   },
   "acceptedPublicCardIds": [
     "FF-ANALYTICS-001",
@@ -427,21 +427,21 @@
         "acceptanceCriteria": ["Settings sections appear as Today-style cards.","Account actions keep their existing behavior.","Screens use the shared button and notice components."]
       }
     },
-    { "id": "FF-SESSION-006", "status": "review", "updatedAt": "2026-11-26T02:32:33.223Z", "visibility": "public",
+    { "id": "FF-SESSION-006", "status": "review", "updatedAt": "2026-12-12T06:12:41.000Z", "visibility": "public",
       "card": {
         "title": "One Add exercise and Timers flow",
         "priority": "P2",
         "dependsOn": [],
-        "description": "Adding an exercise and setting its timer is one flow on the foundation, with plain-words timer and guide text.",
+        "description": "Adding an exercise and setting its timer is one flow on the foundation, with plain-words timer and guide text. Board update 2026-12-11: Routine-day exercise timer columns added to routine day exercises, migration applied to production with preimage, scratch test and review; add-exercise form saves Exercise Timer mode. Live on production, headless and emulation checked only, not device-checked. PR #331 merged (fe49f4ed). Deployed: production build fe49f4ed. Checked only in headless Chromium, not on a real phone. Board update 2026-12-12: Exercise Timer setup survives every copy and is editable on a day exercise (PR 332); live on fitness.fawxzzy.com, real-phone check pending PR #332 merged (2c761f05). Deployed: production build 2c761f05. Checked only in headless Chromium, not on a real phone.",
         "acceptanceCriteria": ["Add exercise and timer setup share one flow.","Timer wording uses plain words.","The add-exercise dock does not cover form fields."]
       }
     },
-    { "id": "FF-ROUTINE-002", "status": "review", "updatedAt": "2026-11-26T02:32:36.995Z", "visibility": "public",
+    { "id": "FF-ROUTINE-002", "status": "review", "updatedAt": "2026-12-11T21:25:50.000Z", "visibility": "public",
       "card": {
         "title": "Redesign Routines and the day editor",
         "priority": "P2",
         "dependsOn": [],
-        "description": "Routines and the day editor use a kebab menu, named delete confirmations and notice-based errors.",
+        "description": "Routines and the day editor use a kebab menu, named delete confirmations and notice-based errors. Board update 2026-12-11: Routine row menu opens as a bottom sheet for routines with a 7-day strip so it fits at 320 px. Live on production, headless and emulation checked only, not device-checked. PR #330 merged (d25745d4). Deployed: production build fe49f4ed. Checked only in headless Chromium, not on a real phone.",
         "acceptanceCriteria": ["Routine and day actions live in a kebab menu.","Delete confirmations name the item being deleted.","Errors show as notices instead of red text."]
       }
     },
