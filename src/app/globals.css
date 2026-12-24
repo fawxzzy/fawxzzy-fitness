@@ -2923,6 +2923,17 @@ body:has(> [data-app-tab-bar]) #app-main {
   color: rgb(var(--fx-text) / 0.66);
 }
 
+/* A field's own message (the name field says why it was refused and what to do). Neutral text, never red: the field
+   outline and the notice rail carry the "something is wrong" signal (house rule: no red error text). Linked to the input
+   with aria-describedby. */
+.fx-fld__note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 18px;
+  color: rgb(var(--fx-text) / 0.88);
+}
+
 .fx-fld__label {
   position: absolute;
   top: -9px;

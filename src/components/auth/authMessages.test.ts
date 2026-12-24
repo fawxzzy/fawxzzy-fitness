@@ -22,6 +22,7 @@ import {
   resetPasswordErrorNoticeId,
   resetRequestNoticeId,
   signupErrorNoticeId,
+  signupNameReasonNoticeId,
 } from "./authMessages.ts";
 
 // Auth Surface v2 copy lint (Zac 2026-11-15): every word an auth, account, install or error screen shows is either a
@@ -168,6 +169,16 @@ test("every allow-listed route code maps to a matrix message, so no screen falls
   assert.equal(AUTH_MESSAGES["signup.emailexists"].text, "That email already has an account.");
   assert.equal(AUTH_MESSAGES["signup.emailexists"].action, "Sign in");
   assert.equal(signupErrorNoticeId(SIGNUP_ERROR_COPY.weak_password), "signup.pwweak");
+  // Name-rule refusals: the matrix sentence is the route sentence, and the code says which field it is about.
+  for (const [code, id] of [["username_blocked", "signup.nameblocked"], ["username_reserved", "signup.namereserved"], ["username_letter", "signup.nameletter"]] as const) {
+    assert.equal(signupErrorNoticeId(SIGNUP_ERROR_COPY[code]), id);
+    assert.equal(AUTH_MESSAGES[id].text, SIGNUP_ERROR_COPY[code]);
+  }
+  assert.equal(signupNameReasonNoticeId("blocked"), "signup.nameblocked");
+  assert.equal(signupNameReasonNoticeId("reserved"), "signup.namereserved");
+  assert.equal(signupNameReasonNoticeId("letter"), "signup.nameletter");
+  assert.equal(signupNameReasonNoticeId("length"), "signup.userinvalid");
+  assert.equal(signupNameReasonNoticeId("charset"), "signup.userinvalid");
 });
 
 test("crafted query text never selects a message", () => {

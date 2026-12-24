@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { signup } from "@/app/auth/actions";
 import { AUTH_MODE_COPY } from "@/components/auth/authCopy";
 import {
@@ -27,11 +27,13 @@ import {
   authNotice,
   isSignupCheckEmailInfo,
   signupErrorNoticeId,
+  signupNameReasonNoticeId,
   formatResendCountdown,
   type AuthMessageId,
   type AuthNotice,
 } from "@/components/auth/authMessages";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/env";
 import { isValidNewPassword, NEW_PASSWORD_MINIMUM } from "@/lib/password-policy";
 import { readRememberedLoginState, writeRememberedLoginState } from "@/lib/remembered-login";
 import {
@@ -39,10 +41,12 @@ import {
   restoreRememberedLoginAfterFailedSignup,
   stashRememberedLoginBeforeSignup,
 } from "@/components/auth/signupRememberedLogin";
+import { precheckUsername, type UsernamePrecheckConfig } from "@/lib/username-precheck";
 import { isUsernameIdentifier, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/username-policy";
 
 const SIGNUP_FORM_ID = "signup-form";
 const PASSWORD_HINT_ID = "signup-password-hint";
+const USERNAME_NOTE_ID = "signup-username-note";
 /** The password rule, said before the person types (the same minimum the field enforces). */
 export const PASSWORD_HINT = `${NEW_PASSWORD_MINIMUM}+ characters`;
 const SENT_WAIT_SECONDS = 60;
@@ -53,10 +57,22 @@ type SignupField = "username" | "email" | "password";
 const NOTICE_FIELD: Partial<Record<AuthMessageId, SignupField>> = {
   "signup.taken": "username",
   "signup.userinvalid": "username",
+  "signup.nameblocked": "username",
+  "signup.namereserved": "username",
+  "signup.nameletter": "username",
   "signup.emailinvalid": "email",
   "signup.pwshort": "password",
   "signup.pwweak": "password",
 };
+
+/** The anon project config for the name precheck; null (no verdict, sign-up goes on) when the browser has none. */
+function readPrecheckConfig(): UsernamePrecheckConfig | null {
+  try {
+    return { url: SUPABASE_URL(), anonKey: SUPABASE_ANON_KEY() };
+  } catch {
+    return null;
+  }
+}
 
 function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
@@ -87,6 +103,12 @@ export function SignupForm({
   const [sent, setSent] = useState<{ username: string; email: string } | null>(previewSent);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sentWait, setSentWait] = useState(0);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  // The name precheck is asynchronous, so the first submit is held, checked, then re-submitted once with this flag set.
+  const precheckPassedRef = useRef(false);
+  const checkingRef = useRef(false);
+  // Bumped when the name needs the player's eye: the effect below focuses it and keeps it (and its note) on screen.
+  const [nameFocusTick, setNameFocusTick] = useState(0);
 
   // The confirmation email just went out: the dock waits before offering the next step (same timer as reset).
   useEffect(() => {
@@ -138,6 +160,9 @@ export function SignupForm({
     if (errorId) {
       setNotice(authNotice(errorId));
       setInvalidField(NOTICE_FIELD[errorId] ?? null);
+      if (NOTICE_FIELD[errorId] === "username") {
+        setNameFocusTick((tick) => tick + 1);
+      }
     }
     if (remembered?.email) {
       setEmail(remembered.email);
@@ -147,9 +172,63 @@ export function SignupForm({
     restoreRememberedLoginAfterFailedSignup();
   }, [error, info, previewSent]);
 
+  // After the notice has scrolled itself into view (its effect runs first): put the name field back on top, so on a short
+  // phone the player sees the name and its note, not only the notice below them.
+  useEffect(() => {
+    const input = usernameRef.current;
+    if (nameFocusTick === 0 || !input) {
+      return;
+    }
+    input.focus({ preventScroll: true });
+    // One frame later: the notice scrolls itself in on mount (twice in development, where effects run twice), so this
+    // scroll has to be the last one.
+    const frame = window.requestAnimationFrame(() => {
+      if (typeof input.scrollIntoView === "function") {
+        input.scrollIntoView({ block: "start" });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [nameFocusTick]);
+
   const canSubmit = Boolean(username.trim() && email.trim() && password);
 
+  /**
+   * Asks the database's public-name precheck before anything is posted. A refused name stops here: the fields (password
+   * included) stay exactly as typed, focus goes back to the name, and the page says why and what to do. No verdict
+   * (offline service, function not applied, over 4 s) lets the sign-up continue; the database backstop still refuses a
+   * blocked name atomically.
+   */
+  async function checkNameThenSubmit(form: HTMLFormElement, name: string) {
+    checkingRef.current = true;
+    setInvalidField(null);
+    setNotice(null);
+    setIsSubmitting(true);
+    const result = await precheckUsername(name, { config: readPrecheckConfig() });
+    checkingRef.current = false;
+    if (!result.ok) {
+      setIsSubmitting(false);
+      setInvalidField("username");
+      setNotice(authNotice(signupNameReasonNoticeId(result.reason)));
+      setNameFocusTick((tick) => tick + 1);
+      return;
+    }
+    if (typeof form.requestSubmit !== "function") {
+      setIsSubmitting(false);
+      setNotice(authNotice("page.crash"));
+      return;
+    }
+    precheckPassedRef.current = true;
+    form.requestSubmit();
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (checkingRef.current) {
+      event.preventDefault();
+      return;
+    }
+    // True only for the re-submit that follows a passed name check; consumed here so a later edit is checked again.
+    const nameAlreadyChecked = precheckPassedRef.current;
+    precheckPassedRef.current = false;
     const formData = new FormData(event.currentTarget);
     const nextEmail = normalizeEmail(String(formData.get("email") ?? ""));
     const nextUsername = String(formData.get("username") ?? "").trim();
@@ -173,6 +252,11 @@ export function SignupForm({
       setNotice(authNotice("signin.offline"));
       return;
     }
+    if (!nameAlreadyChecked) {
+      event.preventDefault();
+      void checkNameThenSubmit(event.currentTarget, nextUsername);
+      return;
+    }
 
     setInvalidField(null);
     setNotice(null);
@@ -184,6 +268,10 @@ export function SignupForm({
       sessionState: "reauth-required",
     });
   }
+
+  // The name field says what is wrong with it in a calm line under the field (same words as the notice below; the field
+  // outline is the existing neutral marker). Never red text: the notice rail and icon carry the "wrong" signal.
+  const usernameNote = invalidField === "username" && notice?.tone === "error" ? notice.text : null;
 
   const title = AUTH_MODE_COPY["create-account"].title;
 
@@ -239,12 +327,25 @@ export function SignupForm({
                 autoCorrect="off"
                 spellCheck={false}
                 value={username}
+                ref={usernameRef}
+                style={{ scrollMarginTop: 18 }}
                 readOnly={isSubmitting}
                 aria-invalid={invalidField === "username" || undefined}
+                aria-describedby={usernameNote ? USERNAME_NOTE_ID : undefined}
                 className={AUTH_ACCOUNT_INPUT_CLASS_NAME}
-                onChange={(event) => setUsername(event.target.value)}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  // Editing the name answers the message: clear it (and its marker) so the next tap checks the new name.
+                  if (invalidField === "username") {
+                    setInvalidField(null);
+                    setNotice((current) => (current?.tone === "error" ? null : current));
+                  }
+                }}
               />
             </AuthAccountField>
+            {usernameNote ? (
+              <p id={USERNAME_NOTE_ID} className="fx-fld__note" data-testid="signup-username-note">{usernameNote}</p>
+            ) : null}
             <AuthAccountField label="Email" htmlFor="signup-email" invalid={invalidField === "email"}>
               <input
                 id="signup-email"
