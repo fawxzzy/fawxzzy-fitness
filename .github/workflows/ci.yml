@@ -65,7 +65,7 @@ jobs:
           node --import ./scripts/register-test-aliases.mjs --test src/features/curated-onboarding/questionnaire.test.ts src/features/curated-onboarding/reducer.test.ts src/features/curated-onboarding/storage.test.ts src/features/curated-onboarding/selectors.test.ts src/features/curated-onboarding/handoff.test.ts src/features/curated-onboarding/handoff.actions.test.ts src/app/curated-onboarding/actions.test.ts src/app/curated-onboarding/actions.contract.test.ts src/app/curated-onboarding/replay.test.ts src/app/curated-onboarding/history-signals.test.ts
           node --import ./scripts/register-test-aliases.mjs --test src/lib/feature-flags.test.ts src/lib/initial-experience-gate.test.ts src/lib/resolvePostLoginDestination.test.ts
           node --test tests/curated-onboarding-ui-contract.test.mjs
-          node --test tests/screen-header-contract.test.mjs
+          node --test tests/screen-header-contract.test.mjs tests/today-header-slot-reserve.test.mjs
           node --test tests/app-tab-bar-header-contract.test.mjs
           node --import ./scripts/register-test-aliases.mjs --test src/lib/app-tabs.test.ts
           node --test tests/routines-detail-header-contract.test.mjs
@@ -154,6 +154,10 @@ jobs:
       - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
         timeout-minutes: 20
         run: npm run emulation:playthrough
+
+      - name: Slow-phone layout guard (Today header slot must not shift when hydration is slow)
+        timeout-minutes: 10
+        run: node scripts/emulation/run.mjs --preset iphone-se,iphone-15-standalone --scenario signed-in:today-default --cpu-throttle 6 --no-shots
 
       - name: Upload emulation report
         if: always()

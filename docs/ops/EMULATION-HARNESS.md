@@ -11,6 +11,8 @@ node scripts/emulation/run.mjs --list                           # scenario ids a
 node scripts/emulation/run.mjs --preset all                     # all 16 presets
 ```
 
+A `layout shift X over budget` failure now names the shifting elements and when they moved. `--cpu-throttle <n>` slows Chromium n times so a CI-only shift (late hydration, a portalled header arriving after first paint) reproduces locally, deterministically.
+
 Needs Playwright browsers (`npx playwright install chromium webkit`). The runner starts `next dev` itself on a free loopback port. Output: `tmp/emulation/<run>/` (PNGs, `report.json`, `report.md`, gitignored) and `.playbook/emulation-receipt.json` (gitignored).
 
 ## The seven manifest sections

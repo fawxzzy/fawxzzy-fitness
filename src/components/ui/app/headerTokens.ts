@@ -28,3 +28,8 @@ export const screenHeaderTokens = {
   iconAction:
     "inline-flex h-11 w-11 items-center justify-center rounded-full !border-0 !bg-transparent text-[rgb(var(--text-secondary))] transition-colors hover:!bg-[rgb(var(--surface-2)/0.6)] hover:text-[rgb(var(--text-primary))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--button-primary-bg)/0.6)] aria-pressed:text-[rgb(var(--text-primary))]",
 } as const;
+
+// Height a portalled tab header (title line + one subtitle line) takes: pt-2 (0.5rem) + 3.5rem title block + pb-3 (0.75rem).
+// A slot that receives its ScreenHeader through a portal after hydration (the Today day picker) reserves this much so the
+// header arriving late does not push the whole screen down. CLS 0.101 on a slow CI runner before this (2026-12-29).
+export const tabHeaderWithSubtitleReserve = "min-h-[4.75rem]";

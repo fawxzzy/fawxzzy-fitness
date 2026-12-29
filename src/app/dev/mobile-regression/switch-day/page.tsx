@@ -1,3 +1,4 @@
+import { TodayFloatingHeaderSlot } from "@/app/today/TodayFloatingHeaderSlot";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RegressionBodyFlag } from "@/app/dev/mobile-regression/RegressionBodyFlag";
@@ -54,7 +55,7 @@ export default async function DevSwitchDayFullScreenPage(
           // the switch slot while Switch Day is open, and into the day slot while it is closed.
           <>
             <div id="today-routine-switch-floating-header-slot" />
-            <div id="today-floating-header-slot" />
+            <TodayFloatingHeaderSlot />
           </>
         )}
       >

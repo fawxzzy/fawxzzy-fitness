@@ -4,7 +4,11 @@
  * scripts/test-harness/run.mjs; nothing of Mazer's game code is used. See docs/ops/EMULATION-HARNESS.md.
  *
  *   node scripts/emulation/run.mjs [--preset default|all|<id>[,<id>]] [--scenario all|<id>[,<id>]] [--out <dir>]
- *                                  [--url <dev server url>] [--list] [--no-shots]
+ *                                  [--url <dev server url>] [--list] [--no-shots] [--cpu-throttle <n>]
+ *
+ * --cpu-throttle <n> slows Chromium cases n times (a slow phone; CI's shared runner is slow in the same way). A layout-shift
+ * failure names the shifting elements, their rects and when they moved. Layout-shift problems that only show up on a slow
+ * device (late hydration, portalled headers) reproduce deterministically with e.g. --cpu-throttle 6.
  *
  * Starts `next dev` on a free loopback port with DUMMY Supabase values and every other provider secret blanked, then for
  * every preset x scenario opens the scenario's `/dev/*` fixture route (fixture data only: no sign-in, no server call),
@@ -44,13 +48,14 @@ const ABORTED = /ERR_ABORTED|Load request cancelled/; // the second is WebKit's 
 const HOST_FLAKE = /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES/;
 const KEEPALIVE_PATH = '/auth/session-keepalive';
 const MS = { settle: 900, step: 400 };
+let cpuThrottle = 1; // set from --cpu-throttle in main()
 /** Files `next dev` rewrites on every start; restored after the run so the harness leaves the tree as it found it. */
 const NEXT_TOUCHED = ['AGENTS.md', 'next-env.d.ts'];
 /** Provider secrets blanked in the dev-server environment (dotenv never overrides a key that is already set). */
 const BLANKED_ENV = ['SUPABASE_SERVICE_ROLE_KEY', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'DISCORD_BOT_TOKEN', 'DISCORD_VERIFICATION_BOT_SECRET', 'DISCORD_MEMBER_SYNC_SECRET', 'FITNESS_QA_EMAIL', 'FITNESS_QA_PASSWORD', 'FITNESS_ZAC_EMAIL', 'FITNESS_ZAC_PASSWORD', 'ALLOW_PROD_SUPABASE_IN_DEV'];
 
 const parseArgs = (argv) => {
-  const o = { preset: 'default', scenario: 'all', out: null, url: null, list: false, shots: true };
+  const o = { preset: 'default', scenario: 'all', out: null, url: null, list: false, shots: true, cpuThrottle: 1 };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--preset') o.preset = argv[++i];
@@ -59,6 +64,7 @@ const parseArgs = (argv) => {
     else if (a === '--url') o.url = argv[++i];
     else if (a === '--list') o.list = true;
     else if (a === '--no-shots') o.shots = false;
+    else if (a === '--cpu-throttle') o.cpuThrottle = Number(argv[++i]);
     else throw new Error(`Unknown argument: ${a}`);
   }
   return o;
@@ -104,8 +110,9 @@ const startDevServer = async () => {
 };
 
 /** In-page: layout-shift accumulator (buffered), installed before any app script. */
-const CLS_INIT = `(() => { window.__clsTotal = 0;
-  try { new PerformanceObserver((list) => { for (const e of list.getEntries()) { if (!e.hadRecentInput) window.__clsTotal += e.value; } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) { window.__clsUnsupported = true; } })();`;
+const CLS_INIT = `(() => { window.__clsTotal = 0; window.__clsShifts = [];
+  const name = (n) => { try { return !n ? 'unknown' : n.nodeType === 1 ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(' ').slice(0, 2).join('.') : '') : '#text'; } catch (x) { return 'unknown'; } };
+  try { new PerformanceObserver((list) => { for (const e of list.getEntries()) { if (!e.hadRecentInput) { window.__clsTotal += e.value; window.__clsShifts.push({ value: e.value, at: Math.round(e.startTime), nodes: (e.sources || []).slice(0, 3).map((s) => name(s.node) + ' ' + [s.previousRect, s.currentRect].map((r) => r ? [r.x, r.y, r.width, r.height].map(Math.round).join(',') : '-').join('>')) }); } } }).observe({ type: 'layout-shift', buffered: true }); } catch (e) { window.__clsUnsupported = true; } })();`;
 const STANDALONE_INIT = `(() => { Object.defineProperty(window.navigator, 'standalone', { configurable: true, get: () => true });
   const orig = window.matchMedia.bind(window);
   window.matchMedia = (q) => (q === '(display-mode: standalone)' ? new Proxy(orig(q), { get(v, k) { if (k === 'matches') return true; const e = Reflect.get(v, k, v); return typeof e === 'function' ? e.bind(v) : e; } }) : orig(q)); })();`;
@@ -126,7 +133,10 @@ const measure = (page, selectors) => page.evaluate((sels) => {
   return { vw, vh: window.innerHeight, overflowX: de.scrollWidth > vw + 1, boxes: out, cls: window.__clsTotal ?? 0, scheme: getComputedStyle(de).colorScheme };
 }, selectors);
 
-const hasText = (page, needle) => page.waitForFunction((n) => document.body.innerText.toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
+/** Names the elements behind a CLS failure so a red run says WHICH element moved and when (ms after navigation). */
+const describeShifts = (shifts) => (shifts.length === 0 ? '' : ` [${shifts.slice().sort((x, y) => y.value - x.value).slice(0, 3).map((x) => `${x.value.toFixed(3)} @${x.at}ms ${x.nodes.join(', ') || 'unknown'}`).join('; ')}]`);
+
+const hasText =(page, needle) => page.waitForFunction((n) => document.body.innerText.toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
 
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
 const DRIVE_STEPS = {
@@ -168,6 +178,8 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
     try {
       const cdp = await ctx.newCDPSession(page);
       await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: preset.insets });
+      // Slow-phone emulation (--cpu-throttle): a late-arriving element (a portalled header) shifts layout only when hydration is slow.
+      if (cpuThrottle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
     } catch { result.skips.push('safe-area CDP override unavailable'); }
   } else if (Object.values(preset.insets).some((v) => v > 0)) {
     result.skips.push('safe-area insets not emulated on WebKit (no override): env(safe-area-inset-*) stays 0');
@@ -224,11 +236,11 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
       for (const label of out.shots) await shoot(label);
       if (out.after) await out.after();
     }
-    const state = await page.evaluate(() => ({ cls: window.__clsTotal ?? 0, clsUnsupported: window.__clsUnsupported === true }));
+    const state = await page.evaluate(() => ({ cls: window.__clsTotal ?? 0, clsUnsupported: window.__clsUnsupported === true, shifts: window.__clsShifts ?? [] }));
     result.cls = Math.max(result.cls, state.cls);
     if (guard.blocked.length > 0) result.problems.push(`live network attempted: ${guard.blocked.join(', ').slice(0, 300)}`);
     if (state.clsUnsupported) result.skips.push('layout-shift observer unsupported in this engine (CLS not measured)');
-    else if (result.cls > CLS_BUDGET) result.problems.push(`layout shift ${result.cls.toFixed(3)} over budget ${CLS_BUDGET}`);
+    else if (result.cls > CLS_BUDGET) result.problems.push(`layout shift ${result.cls.toFixed(3)} over budget ${CLS_BUDGET}${describeShifts(state.shifts)}`);
   } catch (e) {
     result.problems.push(`run failed: ${String(e.message).split('\n')[0]}`);
   }
@@ -257,6 +269,8 @@ const renderMd = (report) => {
 
 const main = async () => {
   const args = parseArgs(process.argv.slice(2));
+  if (!Number.isFinite(args.cpuThrottle) || args.cpuThrottle < 1) throw new Error('--cpu-throttle needs a number >= 1');
+  cpuThrottle = args.cpuThrottle;
   const all = resolveScenarios();
   if (args.list) { for (const s of all) console.log(`${s.id}\t${s.route}`); return; }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
