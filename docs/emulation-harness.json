@@ -1,0 +1,33 @@
+{
+  "$comment": "Emulation harness manifest (Zac standing rule 2026-12-28; PLAYBOOK_SPEC build step 8). Same shape as the Mazer reference; see docs/ops/EMULATION-HARNESS.md.",
+  "testMode": {
+    "enableWith": "next dev only: the /dev/* fixture routes (/dev/mobile-regression?scenario=<id>, /dev/auth-screen-lab?screen=<id>); they render from in-repo data, need no sign-in and call no server",
+    "productionGuard": "src/lib/dev-page-guard-runtime.test.ts",
+    "grantsRealEffects": false
+  },
+  "stateJump": {
+    "entry": "/dev/mobile-regression?scenario=<id> and /dev/auth-screen-lab?screen=<id>",
+    "index": "scripts/qa/visual-fitness-state-registry.mjs"
+  },
+  "mockServer": {
+    "path": "scripts/emulation/network-guard.mjs",
+    "writesLive": false
+  },
+  "devices": [
+    { "name": "iphone-se / iphone-13-mini", "category": "iphone-small" },
+    { "name": "iphone-15 / iphone-pro-max / iphone-15-light-os", "category": "iphone-large" },
+    { "name": "ipad-portrait / ipad-landscape", "category": "ipad" },
+    { "name": "android-small / android-large", "category": "android" },
+    { "name": "desktop-720 / desktop-900", "category": "desktop" },
+    { "name": "iphone-15-webkit / desktop-webkit", "category": "safari-webkit" },
+    { "name": "iphone-15-standalone / android-standalone", "category": "standalone" }
+  ],
+  "devicePresets": "scripts/emulation/presets.mjs",
+  "playthrough": {
+    "script": "scripts/emulation/run.mjs",
+    "command": "npm run emulation:playthrough",
+    "saves": ["screenshots", "report.json", "report.md", "emulation-receipt"],
+    "checks": ["layout-shift", "console-errors", "page-errors", "failed-requests", "live-network-attempts", "horizontal-overflow", "elements-outside-viewport", "color-scheme"],
+    "notes": "Screenshots, report.json and report.md land under tmp/emulation/<run>/ (gitignored). CLS budget 0.1. The receipt (emulation-receipt.v1) is written to .playbook/emulation-receipt.json by scripts/emulation/run-receipt.mjs; it is gitignored, so run the playthrough in the same workspace as `npm run verify`."
+  }
+}

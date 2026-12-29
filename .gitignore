@@ -33,3 +33,6 @@ runtime/
 runtime/fitness/release-draft.json
 
 .vercel
+
+# Emulation harness run output (screenshots, report); the receipt itself is under .playbook/
+/tmp/emulation/

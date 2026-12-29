@@ -130,6 +130,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # requireReceipt freshness compares the receipt appSha with HEAD history, so the checkout needs it all.
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -142,6 +145,21 @@ jobs:
 
       - name: Acquire Playbook runtime from the canonical official distribution
         run: node scripts/playbook-runtime.mjs --install-official-fallback
+
+      - name: Install Playwright browsers for the emulation harness
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
+        run: npm run emulation:playthrough
+
+      - name: Upload emulation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulation-report
+          path: tmp/emulation
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Validate canonical Playbook command ladder
         run: |

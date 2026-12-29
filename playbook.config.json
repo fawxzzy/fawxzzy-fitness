@@ -4,6 +4,14 @@
   },
   "verify": {
     "rules": {
+      "requireEmulationHarness": [
+        {
+          "manifest": "docs/emulation-harness.json",
+          "requireReceipt": true,
+          "receipt": ".playbook/emulation-receipt.json",
+          "uiPaths": ["src", "public", "scripts/emulation"]
+        }
+      ],
       "requireNotesOnChanges": [
         {
           "whenChanged": ["src/**", "app/**", "server/**", "supabase/**"],
