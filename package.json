@@ -121,6 +121,7 @@
     "typecheck:mobile-regression-harness": "node scripts/tsc-cli.mjs -p tsconfig.mobile-regression.json --pretty false",
     "verify:mobile-regression": "npm run typecheck:mobile-regression-harness && npm run test:mobile-regression-fixtures",
     "verify": "node scripts/playbook-runtime.mjs verify",
+    "emulation:playthrough": "node scripts/emulation/run.mjs --preset default --scenario all",
     "qa:user:ensure": "node scripts/qa/fitness-qa-user.mjs ensure",
     "qa:user:reset": "node scripts/qa/fitness-qa-user.mjs reset",
     "qa:user:cleanup": "node scripts/qa/fitness-qa-user.mjs cleanup",

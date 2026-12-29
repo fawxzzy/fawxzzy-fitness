@@ -11,11 +11,15 @@ permissions:
 
 jobs:
   contract-check:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where Playwright browser install is unsupported.
+    runs-on: ubuntu-24.04
     env:
       source_contract_commit: b48f820d3eca094800c2f3ccb36901dadfd259a9
     steps:
       - uses: actions/checkout@v4
+        with:
+          # requireReceipt freshness compares the receipt appSha with HEAD history, so the checkout needs it all.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -24,5 +28,19 @@ jobs:
         run: npm ci
       - name: Contract Check
         run: npm run test:atlas-contracts
+      - name: Install Playwright browsers for the emulation harness
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium webkit
+      - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
+        timeout-minutes: 20
+        run: npm run emulation:playthrough
+      - name: Upload emulation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulation-report-contract-check
+          path: tmp/emulation
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify
         run: npm run verify

@@ -2954,9 +2954,11 @@ function renderSettingsScenario(scenario: MobileFixtureScenario) {
                     supportNote: "Stripe configuration has not been added yet, so upgrade checkout is not ready on this surface.",
                   }}
                   billingNotice={null}
-                  // Fixture only: a chosen (not new-account) zone keeps the device preset off; saving never runs.
+                  // Fixture only: a chosen (not new-account) zone keeps the device preset off. No unitsAction here: this
+                  // route is a server component, and an inline function cannot cross into the client component (React
+                  // throws "Functions cannot be passed directly to Client Components" and the settings scenarios render the
+                  // error boundary). The wrapper below is pointer-events-none, so the default action never runs.
                   units={{ weightUnit: "lbs", distanceUnit: "mi", timeZone: "America/Chicago" }}
-                  unitsAction={async () => ({ ok: true as const })}
                 />
               </div>
             </SettingsScreenStateProvider>

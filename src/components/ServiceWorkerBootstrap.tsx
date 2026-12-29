@@ -278,7 +278,11 @@ export function ServiceWorkerBootstrap() {
         }
       })
       .catch((error) => {
-        const isAbortError = error instanceof DOMException && error.name === "AbortError";
+        // Some engines (WebKit) reject a page-cancelled fetch with TypeError "Load failed" instead of
+        // AbortError, so our own aborted signal is the reliable abort marker.
+        const isAbortError =
+          abortController.signal.aborted ||
+          (error instanceof DOMException && error.name === "AbortError");
         recordClientBootDiagnostic({
           tag: "[boot.auth]",
           source: "client",

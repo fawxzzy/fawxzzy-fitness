@@ -13,6 +13,7 @@ npm run
 | `npm run test:playbook-adoption` | Validate the repo-owned Playbook adoption export against the repo-local schema and the Playbook owner contract ids. |
 | `npm run test:playbook-verification` | Validate the repo-owned Playbook verification report against the ATLAS root schema and the declared command surface. |
 | `npm run verify` | Run the canonical repo-local verification bridge exposed through the Playbook runtime. |
+| `npm run emulation:playthrough` | Run the emulation harness (device presets over the /dev fixture routes; screenshots, layout-shift and console checks) and write the `.playbook/emulation-receipt.json` that `npm run verify` requires. See `docs/ops/EMULATION-HARNESS.md`. |
 
 ## ATLAS platform contracts
 
