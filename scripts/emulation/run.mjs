@@ -171,8 +171,19 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
     result.skips.push('safe-area insets not emulated on WebKit (no override): env(safe-area-inset-*) stays 0');
   }
   const consoleErrors = []; const pageErrors = []; const failedRequests = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { const t = m.text(); if (!CONSOLE_ALLOW.some((re) => re.test(t)) && !(m.type() === 'warning' && WARNING_ALLOW.some((re) => re.test(t)))) consoleErrors.push(`${m.type()}: ${t.slice(0, 200)}`); } });
-  page.on('pageerror', (e) => pageErrors.push(String(e.message ?? e).slice(0, 200)));
+  // Console objects print as "{tag: ..., stage: ...}" in WebKit; resolve the args so a failure line carries the real fields
+  // (errorName/errorMessage), which is what tells an engine difference from an app bug. Awaited before the tally below.
+  const consolePending = [];
+  const describe = async (m) => {
+    const t = m.text();
+    try {
+      const vals = await Promise.all(m.args().map((a) => a.jsonValue().catch(() => null)));
+      const detail = vals.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' ');
+      return detail.length > t.length ? detail : t;
+    } catch { return t; }
+  };
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consolePending.push((async () => { const t = await describe(m); if (!CONSOLE_ALLOW.some((re) => re.test(t)) && !(m.type() === 'warning' && WARNING_ALLOW.some((re) => re.test(t)))) consoleErrors.push(`${m.type()}: ${t.slice(0, 400)}`); })()); });
+  page.on('pageerror', (e) => pageErrors.push(`${e.name ?? 'Error'}: ${String(e.message ?? e)}`.slice(0, 400)));
   page.on('requestfailed', (r) => { const reason = r.failure()?.errorText ?? 'failed'; if (!/blockedbyclient/i.test(reason) && !ABORTED.test(reason)) failedRequests.push(`${reason} ${r.url().slice(0, 120)}`); });
   const dir = ensureDir(join(outDir, preset.id));
   const selectors = scenario.assertions.filter((a) => a.kind === 'selector').map((a) => a.value);
@@ -217,6 +228,7 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
   } catch (e) {
     result.problems.push(`run failed: ${String(e.message).split('\n')[0]}`);
   }
+  await Promise.all(consolePending);
   for (const c of consoleErrors) result.problems.push(`console ${c}`);
   for (const c of pageErrors) result.problems.push(`pageerror ${c}`);
   for (const c of failedRequests) result.problems.push(`requestfailed ${c}`);
