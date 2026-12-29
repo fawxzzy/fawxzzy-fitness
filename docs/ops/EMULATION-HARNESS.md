@@ -33,4 +33,4 @@ Needs Playwright browsers (`npx playwright install chromium webkit`). The runner
 
 ## CI
 
-The `Playbook clean-environment validation` job installs the browsers, runs the playthrough and then `playbook verify`; the receipt must be produced in the same job because `.playbook/` is gitignored.
+The `Playbook clean-environment validation` job (ci.yml) and the `contract-check` job (atlas-contracts.yml, runs `npm run verify`) each install the browsers, run the playthrough and then `playbook verify`, both pinned to ubuntu-24.04 (Playwright does not support ubuntu-latest 26.04); the receipt must be produced in the same job because `.playbook/` is gitignored.
