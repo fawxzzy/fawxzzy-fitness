@@ -34,3 +34,5 @@ Needs Playwright browsers (`npx playwright install chromium webkit`). The runner
 ## CI
 
 The `Playbook clean-environment validation` job (ci.yml) and the `contract-check` job (atlas-contracts.yml, runs `npm run verify`) each install the browsers, run the playthrough and then `playbook verify`, both pinned to ubuntu-24.04 (Playwright does not support ubuntu-latest 26.04); the receipt must be produced in the same job because `.playbook/` is gitignored.
+
+Engine noise: `ENGINE_NOISE` in `scripts/emulation/run.mjs` is an engine-scoped allow-list kept as data. Today it covers one WebKit-only case: React strict mode (next dev) aborts the boot keepalive fetch and CI Linux WebKit reports it as a `[boot.auth]` console error plus a pageerror. An entry is allowed only while the keepalive endpoint was never answered in that case, and every allowed hit is listed in the case skips, so nothing is hidden. The app now classifies its own aborted signal as an abort (warn level), so the list should stay empty of hits.

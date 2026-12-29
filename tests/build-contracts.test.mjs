@@ -120,3 +120,9 @@ test("the offline page escapes the build id", () => {
   assert.doesNotMatch(renderServiceWorkerSource('<img src=x>'), /Build: <img/);
   assert.match(renderOfflineHtmlForTest('<img src=x>'), /Build: &lt;img src=x&gt;/);
 });
+
+test("session keepalive treats its own aborted signal as an abort (WebKit rejects with TypeError)", () => {
+  const bootstrap = readFileSync(path.join(repoRoot, "src", "components", "ServiceWorkerBootstrap.tsx"), "utf8");
+  assert.match(bootstrap, /const isAbortError =\s*abortController\.signal\.aborted \|\|/);
+  assert.match(bootstrap, /level: isAbortError \? "warn" : "error"/);
+});

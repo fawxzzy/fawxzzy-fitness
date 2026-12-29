@@ -41,6 +41,17 @@ const WARNING_ALLOW = [/^\[boot\.auth\]/, /was detected as the Largest Contentfu
 // ends). A real failure carries another errorText (refused, reset, name-not-resolved) and still fails the case.
 const ABORTED = /ERR_ABORTED|Load request cancelled/; // the second is WebKit's wording for the same self-cancel
 const HOST_FLAKE = /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES/;
+// Engine-specific noise, as data. WebKit (Playwright, CI Linux build) rejects an in-flight fetch that the page cancels itself with
+// `TypeError: Load failed` instead of an AbortError, and also raises a page-level "Fetch API cannot load ... due to access control
+// checks". The app starts its boot session keepalive (ServiceWorkerBootstrap) and React strict mode in `next dev` runs the effect
+// cleanup, which aborts it. Chromium and a local Windows WebKit report AbortError (a warning, already allowed), so this only shows on
+// CI. An entry applies only to its engine and only while the keepalive endpoint never answered in that case (the network guard
+// answers it instantly, so an answered keepalive means the failure is something else). Every hit is listed in the case's skips.
+const ENGINE_NOISE = [
+  { engine: 'webkit', kind: 'console', pattern: /^\[boot\.auth\]/, reason: 'WebKit rejects the strict-mode-cancelled session keepalive fetch with TypeError (Load failed)' },
+  { engine: 'webkit', kind: 'pageerror', pattern: /Fetch API cannot load .*\/auth\/session-keepalive due to access control checks/, reason: 'WebKit page-level error for the same cancelled session keepalive fetch' },
+];
+const KEEPALIVE_PATH = '/auth/session-keepalive';
 const MS = { settle: 900, step: 400 };
 /** Files `next dev` rewrites on every start; restored after the run so the harness leaves the tree as it found it. */
 const NEXT_TOUCHED = ['AGENTS.md', 'next-env.d.ts'];
@@ -182,8 +193,10 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
       return detail.length > t.length ? detail : t;
     } catch { return t; }
   };
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consolePending.push((async () => { const t = await describe(m); if (!CONSOLE_ALLOW.some((re) => re.test(t)) && !(m.type() === 'warning' && WARNING_ALLOW.some((re) => re.test(t)))) consoleErrors.push(`${m.type()}: ${t.slice(0, 400)}`); })()); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consolePending.push((async () => { const t = await describe(m); if (!CONSOLE_ALLOW.some((re) => re.test(t)) && !(m.type() === 'warning' && WARNING_ALLOW.some((re) => re.test(t)))) consoleErrors.push({ type: m.type(), text: t.slice(0, 400) }); })()); });
   page.on('pageerror', (e) => pageErrors.push(`${e.name ?? 'Error'}: ${String(e.message ?? e)}`.slice(0, 400)));
+  let keepaliveAnswered = false;
+  page.on('response', (r) => { try { if (new URL(r.url()).pathname === KEEPALIVE_PATH) keepaliveAnswered = true; } catch { /* not a URL */ } });
   page.on('requestfailed', (r) => { const reason = r.failure()?.errorText ?? 'failed'; if (!/blockedbyclient/i.test(reason) && !ABORTED.test(reason)) failedRequests.push(`${reason} ${r.url().slice(0, 120)}`); });
   const dir = ensureDir(join(outDir, preset.id));
   const selectors = scenario.assertions.filter((a) => a.kind === 'selector').map((a) => a.value);
@@ -229,8 +242,15 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
     result.problems.push(`run failed: ${String(e.message).split('\n')[0]}`);
   }
   await Promise.all(consolePending);
-  for (const c of consoleErrors) result.problems.push(`console ${c}`);
-  for (const c of pageErrors) result.problems.push(`pageerror ${c}`);
+  const noise = (kind, text) => (keepaliveAnswered ? undefined : ENGINE_NOISE.find((n) => n.engine === preset.engine && n.kind === kind && n.pattern.test(text)));
+  for (const c of consoleErrors) {
+    const n = noise('console', c.text);
+    if (n) result.skips.push(`allowed ${preset.engine} noise (${n.reason}): ${c.text.slice(0, 80)}`); else result.problems.push(`console ${c.type}: ${c.text}`);
+  }
+  for (const c of pageErrors) {
+    const n = noise('pageerror', c);
+    if (n) result.skips.push(`allowed ${preset.engine} noise (${n.reason}): ${c.slice(0, 80)}`); else result.problems.push(`pageerror ${c}`);
+  }
   for (const c of failedRequests) result.problems.push(`requestfailed ${c}`);
   result.status = result.problems.length > 0 ? 'FAIL' : result.skips.length > 0 ? 'PASS-with-skips' : 'PASS';
   await ctx.close();
