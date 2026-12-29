@@ -4,6 +4,7 @@
   },
   "verify": {
     "rules": {
+      "requireAgentEntry": [{ "file": "AGENTS.md", "command": "node scripts/playbook-runtime.mjs" }],
       "requireEmulationHarness": [
         {
           "manifest": "docs/emulation-harness.json",

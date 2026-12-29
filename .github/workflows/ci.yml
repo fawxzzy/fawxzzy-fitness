@@ -177,6 +177,7 @@ jobs:
           node scripts/playbook-runtime.mjs context
           node scripts/playbook-runtime.mjs index
           node scripts/playbook-runtime.mjs verify
+          node scripts/playbook-runtime.mjs join --check
           node scripts/playbook-runtime.mjs plan
           node scripts/playbook-runtime.mjs pilot
 

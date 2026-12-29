@@ -136,7 +136,7 @@ const measure = (page, selectors) => page.evaluate((sels) => {
 /** Names the elements behind a CLS failure so a red run says WHICH element moved and when (ms after navigation). */
 const describeShifts = (shifts) => (shifts.length === 0 ? '' : ` [${shifts.slice().sort((x, y) => y.value - x.value).slice(0, 3).map((x) => `${x.value.toFixed(3)} @${x.at}ms ${x.nodes.join(', ') || 'unknown'}`).join('; ')}]`);
 
-const hasText =(page, needle) => page.waitForFunction((n) => document.body.innerText.toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
+const hasText =(page, needle) => page.waitForFunction((n) => (document.body?.innerText ?? '').toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
 
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
 const DRIVE_STEPS = {
@@ -223,7 +223,7 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
     }
     // The route-level loading fallback ("Opening Fitness…") can still be on screen when the assertions pass (slower on WebKit, where
     // the dev server compiles on demand). A landing shot of the splash proves nothing, so wait it out and fail if it never leaves.
-    const leftSplash = await page.waitForFunction(() => !document.body.innerText.includes('Opening Fitness'), null, { timeout: 30000 }).then(() => true, () => false);
+    const leftSplash = await page.waitForFunction(() => !(document.body?.innerText ?? '').includes('Opening Fitness'), null, { timeout: 30000 }).then(() => true, () => false);
     if (!leftSplash) result.problems.push('stuck on the "Opening Fitness…" loading fallback for 30 s');
     await sleep(MS.settle);
     await shoot('landing');
