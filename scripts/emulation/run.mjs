@@ -28,6 +28,7 @@ import { installNetworkGuard } from './network-guard.mjs';
 import { CLS_BUDGET, writeRunReceipt } from './run-receipt.mjs';
 import { DEFAULT_PRESET_IDS, PRESETS, PRESET_CATEGORIES, findPreset } from './presets.mjs';
 import { resolveScenarios } from './scenarios.mjs';
+import { findEngineNoise } from './engine-noise.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
@@ -41,16 +42,6 @@ const WARNING_ALLOW = [/^\[boot\.auth\]/, /was detected as the Largest Contentfu
 // ends). A real failure carries another errorText (refused, reset, name-not-resolved) and still fails the case.
 const ABORTED = /ERR_ABORTED|Load request cancelled/; // the second is WebKit's wording for the same self-cancel
 const HOST_FLAKE = /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES/;
-// Engine-specific noise, as data. WebKit (Playwright, CI Linux build) rejects an in-flight fetch that the page cancels itself with
-// `TypeError: Load failed` instead of an AbortError, and also raises a page-level "Fetch API cannot load ... due to access control
-// checks". The app starts its boot session keepalive (ServiceWorkerBootstrap) and React strict mode in `next dev` runs the effect
-// cleanup, which aborts it. Chromium and a local Windows WebKit report AbortError (a warning, already allowed), so this only shows on
-// CI. An entry applies only to its engine and only while the keepalive endpoint never answered in that case (the network guard
-// answers it instantly, so an answered keepalive means the failure is something else). Every hit is listed in the case's skips.
-const ENGINE_NOISE = [
-  { engine: 'webkit', kind: 'console', pattern: /^\[boot\.auth\]/, reason: 'WebKit rejects the strict-mode-cancelled session keepalive fetch with TypeError (Load failed)' },
-  { engine: 'webkit', kind: 'pageerror', pattern: /Fetch API cannot load .*\/auth\/session-keepalive due to access control checks/, reason: 'WebKit page-level error for the same cancelled session keepalive fetch' },
-];
 const KEEPALIVE_PATH = '/auth/session-keepalive';
 const MS = { settle: 900, step: 400 };
 /** Files `next dev` rewrites on every start; restored after the run so the harness leaves the tree as it found it. */
@@ -242,7 +233,7 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
     result.problems.push(`run failed: ${String(e.message).split('\n')[0]}`);
   }
   await Promise.all(consolePending);
-  const noise = (kind, text) => (keepaliveAnswered ? undefined : ENGINE_NOISE.find((n) => n.engine === preset.engine && n.kind === kind && n.pattern.test(text)));
+  const noise = (kind, text) => findEngineNoise(preset.engine, kind, text, keepaliveAnswered);
   for (const c of consoleErrors) {
     const n = noise('console', c.text);
     if (n) result.skips.push(`allowed ${preset.engine} noise (${n.reason}): ${c.text.slice(0, 80)}`); else result.problems.push(`console ${c.type}: ${c.text}`);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { findEngineNoise } from './engine-noise.mjs';
 import { findMock, isAllowedUrl } from './network-guard.mjs';
 import { DEFAULT_PRESET_IDS, PRESET_CATEGORIES, PRESETS, findPreset } from './presets.mjs';
 import { CLS_BUDGET, MANIFEST, writeRunReceipt } from './run-receipt.mjs';
@@ -116,4 +117,12 @@ test('network guard mocks the anonymous session keepalive on the dev origin only
   assert.equal(findMock('GET', 'https://evil.example/auth/session-keepalive', origin), null);
   assert.equal(findMock('POST', `${origin}/auth/session-keepalive`, origin), null);
   assert.equal(findMock('GET', `${origin}/today`, origin), null);
+});
+
+test('engine noise allow-list is narrow: a generic [boot.auth] error on webkit is NOT allowed', () => {
+  assert.equal(findEngineNoise('webkit', 'console', '[boot.auth] stage=session-keepalive-failed errorMessage=Load failed', false), undefined);
+  assert.equal(findEngineNoise('webkit', 'console', '[boot.auth] anything', false), undefined);
+  assert.equal(findEngineNoise('chromium', 'pageerror', 'Fetch API cannot load http://x/auth/session-keepalive due to access control checks.', false), undefined);
+  assert.equal(findEngineNoise('webkit', 'pageerror', 'Fetch API cannot load http://x/auth/session-keepalive due to access control checks.', true), undefined);
+  assert.ok(findEngineNoise('webkit', 'pageerror', 'Fetch API cannot load http://x/auth/session-keepalive due to access control checks.', false));
 });

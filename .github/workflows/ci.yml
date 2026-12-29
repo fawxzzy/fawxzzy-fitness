@@ -148,9 +148,11 @@ jobs:
         run: node scripts/playbook-runtime.mjs --install-official-fallback
 
       - name: Install Playwright browsers for the emulation harness
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium webkit
 
       - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
+        timeout-minutes: 20
         run: npm run emulation:playthrough
 
       - name: Upload emulation report
