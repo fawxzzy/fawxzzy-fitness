@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isAllowedUrl } from './network-guard.mjs';
+import { findMock, isAllowedUrl } from './network-guard.mjs';
 import { DEFAULT_PRESET_IDS, PRESET_CATEGORIES, PRESETS, findPreset } from './presets.mjs';
 import { CLS_BUDGET, MANIFEST, writeRunReceipt } from './run-receipt.mjs';
 import { SCENARIO_PLAN, resolveScenarios } from './scenarios.mjs';
@@ -107,4 +107,13 @@ test('the server-rendered mobile-regression fixture route passes no inline funct
   assert.ok(!/^\s*["']use client["']/.test(source), 'this guard assumes a server component');
   const inline = source.split('\n').filter((line) => /=\{\s*(async\s*)?(\([^)]*\)|[A-Za-z_]\w*)\s*=>/.test(line) || /=\{\s*async\s*\(/.test(line));
   assert.deepEqual(inline, [], 'inline function props in a server component throw at render time');
+});
+
+test('network guard mocks the anonymous session keepalive on the dev origin only', () => {
+  const origin = 'http://127.0.0.1:3000';
+  const mock = findMock('GET', `${origin}/auth/session-keepalive`, origin);
+  assert.equal(mock?.body.authState, 'anonymous');
+  assert.equal(findMock('GET', 'https://evil.example/auth/session-keepalive', origin), null);
+  assert.equal(findMock('POST', `${origin}/auth/session-keepalive`, origin), null);
+  assert.equal(findMock('GET', `${origin}/today`, origin), null);
 });
