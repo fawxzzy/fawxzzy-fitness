@@ -288,6 +288,11 @@ const main = async () => {
         for (const p of group) for (const s of picked) results.push({ preset: p.id, category: p.category, engine, scenario: s.id, steps: [], problems: [`engine ${engine} not launchable: ${String(e.message).split('\n')[0]}`], skips: [], cls: 0, status: 'FAIL' });
         continue;
       }
+      // Browser warm-up (unrecorded): the first real browser hit on a route makes the dev server compile its client chunks,
+      // and a cold CSS/font arrival can shift layout (CI measured 0.101 on the first measured case). Warm once per engine.
+      { const wctx = await browser.newContext(); const wpage = await wctx.newPage();
+        for (const s of picked) await wpage.goto(`${baseUrl}${s.route}`, { waitUntil: 'load', timeout: 60000 }).catch(() => undefined);
+        await wctx.close(); }
       for (const p of group) for (const s of picked) {
         let r = await runCase(browser, p, s, baseUrl, outDir, args.shots);
         // One retry, only when the failure is the host running out of sockets (Windows ERR_NO_BUFFER_SPACE under a dev
