@@ -54,14 +54,68 @@ async function loadSchema(schemaFile) {
     return loadJson(localPath);
   }
 
-  const response = await fetch(`${SCHEMA_BASE_URL}/${schemaFile}`);
+  const response = await fetchWithRetry(`${SCHEMA_BASE_URL}/${schemaFile}`);
   assert.equal(
     response.ok,
     true,
-    `Could not load ${schemaFile} from ${SCHEMA_BASE_URL}.`,
+    `Could not load ${schemaFile} from ${SCHEMA_BASE_URL} (HTTP ${response.status}).`,
   );
   return response.json();
 }
+
+// The pinned schemas are fetched from raw.githubusercontent.com when the ATLAS
+// monorepo is not checked out beside this repo (CI). A single transient 5xx/429
+// or network error there failed main CI run 52384962669, so retry before failing.
+export async function fetchWithRetry(
+  url,
+  { fetchImpl = fetch, attempts = 4, delayMs = 750 } = {},
+) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      last = await fetchImpl(url);
+      if (last.ok || (last.status >= 400 && last.status < 500 && last.status !== 429)) {
+        return last;
+      }
+    } catch (error) {
+      last = { ok: false, status: 0, error };
+    }
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs * attempt));
+    }
+  }
+  return last;
+}
+
+test("schema fetch retries transient failures and does not retry a definite 404", async () => {
+  const seq = [new Error("ECONNRESET"), { ok: false, status: 503 }, { ok: true, status: 200 }];
+  let calls = 0;
+  const flaky = async () => {
+    const next = seq[calls++];
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  const ok = await fetchWithRetry("u", { fetchImpl: flaky, delayMs: 1 });
+  assert.equal(ok.ok, true);
+  assert.equal(calls, 3);
+
+  let notFoundCalls = 0;
+  const missing = await fetchWithRetry("u", {
+    fetchImpl: async () => (notFoundCalls++, { ok: false, status: 404 }),
+    delayMs: 1,
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(notFoundCalls, 1);
+
+  let downCalls = 0;
+  const down = await fetchWithRetry("u", {
+    fetchImpl: async () => (downCalls++, { ok: false, status: 503 }),
+    attempts: 3,
+    delayMs: 1,
+  });
+  assert.equal(down.ok, false);
+  assert.equal(downCalls, 3);
+});
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
