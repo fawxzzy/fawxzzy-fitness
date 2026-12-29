@@ -1,3 +1,4 @@
+import { TodayFloatingHeaderSlot } from "@/app/today/TodayFloatingHeaderSlot";
 import { redirect } from "next/navigation";
 import { isRoutineArchived, selectWithRoutineArchiveCompat } from "@/lib/routine-archive";
 import { revalidatePath } from "next/cache";
@@ -803,7 +804,7 @@ export default async function TodayPage(
           // The day picker portals the "Today" header into one of these slots (its subtitle follows the selected day).
           <>
             <div id="today-routine-switch-floating-header-slot" />
-            <div id="today-floating-header-slot" />
+            <TodayFloatingHeaderSlot />
           </>
         ) : (
           <ScreenHeader

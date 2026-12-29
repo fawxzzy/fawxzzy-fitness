@@ -1,3 +1,4 @@
+import { TodayFloatingHeaderSlot } from "@/app/today/TodayFloatingHeaderSlot";
 import type { Metadata } from "next";
 import { RegressionBodyFlag } from "@/app/dev/mobile-regression/RegressionBodyFlag";
 import { DevTodayStartFastFixture, type DevTodayStartFastState } from "@/app/dev/mobile-regression/today-start-fast/DevTodayStartFastFixture";
@@ -50,7 +51,7 @@ export default async function DevTodayStartFastPage(props: { searchParams?: Prom
         floatingHeader={usesPicker ? (
           <>
             <div id="today-routine-switch-floating-header-slot" />
-            <div id="today-floating-header-slot" />
+            <TodayFloatingHeaderSlot />
           </>
         ) : (
           <ScreenHeader

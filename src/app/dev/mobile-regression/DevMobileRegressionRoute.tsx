@@ -1,3 +1,4 @@
+import { TodayFloatingHeaderSlot } from "@/app/today/TodayFloatingHeaderSlot";
 import Link from "next/link";
 import nextDynamic from "next/dynamic";
 import type { Metadata } from "next";
@@ -2320,7 +2321,7 @@ function renderTodayScenario(scenario: MobileFixtureScenario) {
     <MainTabScreen topNavMode="none" ambientPreset="today">
       <RegressionMarker scenario={scenario} />
       <ScrollScreenWithBottomActions
-        floatingHeader={<div id="today-floating-header-slot" />}
+        floatingHeader={<TodayFloatingHeaderSlot />}
       >
         <ContentRail className="space-y-3">
           <DevTodayPickerWithPromote
