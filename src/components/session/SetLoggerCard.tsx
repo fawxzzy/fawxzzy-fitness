@@ -474,15 +474,28 @@ export function SetLoggerCard({
     });
   }, [initialSets, sessionExerciseId]);
 
-  useEffect(() => {
-    onSetsChange?.(sets);
-  }, [onSetsChange, sets]);
-
-  // Callers pass an inline callback, so it sits in a ref: the effect reports only real changes, and false on unmount.
+  // Callers pass inline callbacks and the session page re-renders every second (the workout clock), so every
+  // child-to-parent report callback sits in a ref and its effect keys on data only. Keying an effect on the
+  // callback re-ran it on every parent render and scheduled a parent setState from the passive-effect phase;
+  // chained renders stacked those into "Maximum update depth exceeded" (regression test:
+  // tests/dom/session-logger-update-depth.dom.test.tsx). The ref-sync effect is declared before the report
+  // effects so they always call the latest callback.
+  const onSetsChangeRef = useRef(onSetsChange);
+  const onSetCountChangeRef = useRef(onSetCountChange);
+  const onDraftStateChangeRef = useRef(onDraftStateChange);
   const onLogRequestPendingChangeRef = useRef(onLogRequestPendingChange);
   useEffect(() => {
+    onSetsChangeRef.current = onSetsChange;
+    onSetCountChangeRef.current = onSetCountChange;
+    onDraftStateChangeRef.current = onDraftStateChange;
     onLogRequestPendingChangeRef.current = onLogRequestPendingChange;
-  }, [onLogRequestPendingChange]);
+  }, [onDraftStateChange, onLogRequestPendingChange, onSetCountChange, onSetsChange]);
+
+  useEffect(() => {
+    onSetsChangeRef.current?.(sets);
+  }, [sessionExerciseId, sets]);
+
+  // The pending report also sends false on unmount.
   useEffect(() => {
     onLogRequestPendingChangeRef.current?.(isLogRequestPending);
   }, [isLogRequestPending]);
@@ -491,7 +504,8 @@ export function SetLoggerCard({
   }, []);
 
   useEffect(() => {
-    if (!onSetCountChange) {
+    const reportSetCount = onSetCountChangeRef.current;
+    if (!reportSetCount) {
       return;
     }
 
@@ -501,8 +515,8 @@ export function SetLoggerCard({
     }
 
     lastPublishedSetCountRef.current = nextPublishedCount;
-    onSetCountChange(nextPublishedCount);
-  }, [onSetCountChange, sets.length]);
+    reportSetCount(nextPublishedCount);
+  }, [sets.length]);
 
   useEffect(() => {
     if (disableDraftPersistence || draftFormState) {
@@ -1114,7 +1128,7 @@ export function SetLoggerCard({
         : sortSetsByIndex(mergeByStableSetId(previousSetsBeforePersist, [savedSet]));
       latestSetsRef.current = nextSets;
       setSets(nextSets);
-      onSetsChange?.(nextSets);
+      onSetsChangeRef.current?.(nextSets);
       const prToast = deriveSimpleSessionPrToast({
         previousSets: previousSetsBeforePersist.filter((item) => item.stableId !== clientLogId),
         candidate: result.data!.set,
@@ -1188,7 +1202,6 @@ export function SetLoggerCard({
     userId,
     weight,
     addSetAction,
-    onSetsChange,
     releaseLogRequest,
     notifySetSaved,
   ]);
@@ -1274,11 +1287,12 @@ export function SetLoggerCard({
     : (fallbackGoalLabel?.trim() || null);
 
   useEffect(() => {
-    if (!onDraftStateChange || !reportDraftState) {
+    const reportDraft = onDraftStateChangeRef.current;
+    if (!reportDraft || !reportDraftState) {
       return;
     }
 
-    onDraftStateChange({
+    reportDraft({
       goalLabel: liveGoalLabel,
       quickLogLabel: liveLogButtonLabel,
       quickLogPayload: draftQuickLogPayload,
@@ -1289,7 +1303,7 @@ export function SetLoggerCard({
       copilotFeedbackEffort: selectedEffortValue,
       formState: currentFormState,
     });
-  }, [copilotNoteState, copilotSignalState, currentFormState, didApplyLastTarget, draftQuickLogPayload, isEditedFromCurrentTarget, liveGoalLabel, liveLogButtonLabel, onDraftStateChange, reportDraftState, selectedEffortValue]);
+  }, [copilotNoteState, copilotSignalState, currentFormState, didApplyLastTarget, draftQuickLogPayload, isEditedFromCurrentTarget, liveGoalLabel, liveLogButtonLabel, reportDraftState, selectedEffortValue, sessionExerciseId]);
 
   const applyHintValues = useCallback((values: SessionTargetHint["suggestedValues"] | null | undefined) => {
     if (!values) return;
