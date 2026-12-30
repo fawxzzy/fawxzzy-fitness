@@ -23,31 +23,22 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
-test('default Playbook acquisition uses the retained canonical release', () => {
-  assert.equal(DEFAULT_PLAYBOOK_VERSION, '0.90.0');
-  assert.equal(DEFAULT_PACKAGE_SPEC, '@fawxzzy/playbook-cli@0.90.0');
+// The pin values themselves are not repeated here: scripts/playbook-pin-consistency.test.mjs keeps
+// the runtime script and ci.yml in agreement, so a re-pin edits neither this file nor that one.
+test('default Playbook acquisition derives its package spec and release URL from the pinned version', () => {
+  assert.match(DEFAULT_PLAYBOOK_VERSION, /^\d+\.\d+\.\d+$/);
+  assert.equal(DEFAULT_PACKAGE_SPEC, `@fawxzzy/playbook-cli@${DEFAULT_PLAYBOOK_VERSION}`);
   assert.equal(
     DEFAULT_OFFICIAL_FALLBACK_SPEC,
-    'https://github.com/fawxzzy/playbook/releases/download/v0.90.0/playbook-cli-0.90.0.tgz'
+    `https://github.com/fawxzzy/playbook/releases/download/v${DEFAULT_PLAYBOOK_VERSION}/playbook-cli-${DEFAULT_PLAYBOOK_VERSION}.tgz`
   );
-  assert.equal(DEFAULT_OFFICIAL_FALLBACK_SHA256, '662ff2db7a7214e9b4642a7a7759cbe0cf841515ba9111358dc28c9b38782100');
+  assert.match(DEFAULT_OFFICIAL_FALLBACK_SHA256, /^[0-9a-f]{64}$/);
   assert.equal(resolveOfficialFallbackSha256(DEFAULT_OFFICIAL_FALLBACK_SPEC, {}), DEFAULT_OFFICIAL_FALLBACK_SHA256);
   assert.equal(resolveOfficialFallbackSha256('https://example.com/custom.tgz', {}), '');
   assert.equal(
     resolveOfficialFallbackSha256('https://example.com/custom.tgz', { PLAYBOOK_OFFICIAL_FALLBACK_SHA256: 'A'.repeat(64) }),
     'a'.repeat(64)
   );
-});
-
-test('clean-environment CI pins the same verified fallback as the runtime adapter', () => {
-  const workflow = readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
-  const jobStart = workflow.indexOf('  playbook-clean-environment:');
-  assert.notEqual(jobStart, -1);
-  const cleanEnvironmentJob = workflow.slice(jobStart);
-  const pinnedValue = (name) => cleanEnvironmentJob.match(new RegExp(`^      ${name}: (\\S+)$`, 'm'))?.[1];
-
-  assert.equal(pinnedValue('PLAYBOOK_OFFICIAL_FALLBACK_SPEC'), DEFAULT_OFFICIAL_FALLBACK_SPEC);
-  assert.equal(pinnedValue('PLAYBOOK_OFFICIAL_FALLBACK_SHA256'), DEFAULT_OFFICIAL_FALLBACK_SHA256);
 });
 
 test('package acquisition stays disabled unless explicitly enabled by env or spec override', () => {
