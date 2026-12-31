@@ -40,7 +40,10 @@
 }
 
 .app-menu-toggle:focus-visible,
-.app-menu-item:focus-visible {
+.app-menu-item:focus-visible,
+/* The panel moves focus itself (current row on open, arrows); some engines (WebKit on Linux) do not match :focus-visible
+   for script focus, so an open panel always rings the focused row. */
+.app-menu-panel[data-state="open"] .app-menu-item:focus {
   outline: 2px solid rgb(var(--accent));
   outline-offset: -2px;
   box-shadow: none;
