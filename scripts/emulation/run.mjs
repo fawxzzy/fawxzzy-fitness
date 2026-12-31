@@ -212,7 +212,8 @@ const DRIVE_STEPS = {
     await expect('Tab', 'toggle');          // Tab cycles: past the last row it wraps to the button...
     await expect('Shift+Tab', 'row:3');     // ...and back from the button to the last row
     await expect('Home', 'row:0');
-    need(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), 'focused row has no visible focus ring');
+    // Polled: a slow engine (CI WebKit) applies :focus-visible a frame or two after the key press.
+    need(await page.waitForFunction(() => getComputedStyle(document.activeElement).outlineStyle !== 'none', null, { timeout: 3000 }).then(() => true, () => false), 'focused row has no visible focus ring');
     return { shots: ['menu-keyboard-focus'], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); need(await page.evaluate((s) => document.querySelector(s).getAttribute('aria-expanded') === 'false', MENU.toggle), 'button still reads expanded after Escape'); const closeT = await page.evaluate((s) => getComputedStyle(document.querySelector(s)).transitionDuration, MENU.panel); need(/(^|, )0\.14s/.test(closeT), `close transition is ${closeT}, expected 0.14s`); } };
   },
   'menu-outside-tap': async ({ page, preset }) => {
