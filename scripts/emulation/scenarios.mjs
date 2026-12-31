@@ -13,6 +13,12 @@
  *
  * `drive` steps (implemented in run.mjs): 'keyboard-open' focuses the first logger input and shrinks the layout viewport by
  * the preset's keyboard height, the way a soft keyboard does on Android Chrome and iOS Safari standalone.
+ * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
+ * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
+ *
+ * A plan entry normally names a registry state. An entry with its own `route` and `assertions` (id `dev:<name>`) is a
+ * /dev fixture page that is not a visual-registry state: adding it to the registry would move the pinned catalog counts,
+ * so a pure component gallery such as /dev/body-map is listed here directly (still /dev only, still asserted).
  */
 import { VISUAL_FITNESS_STATE_REGISTRY } from '../qa/visual-fitness-state-registry.mjs';
 
@@ -26,12 +32,19 @@ export const SCENARIO_PLAN = [
   { id: 'signed-in:history-sessions-compact', drive: [] },
   { id: 'signed-in:settings-default', drive: [] },
   { id: 'auth:login', drive: [] },
-  { id: 'auth:login-remembered-password', drive: ['keyboard-open'] }
+  { id: 'auth:login-remembered-password', drive: ['keyboard-open'] },
+  { id: 'dev:body-map', route: '/dev/body-map', assertions: [{ kind: 'selector', value: '[data-body-map-gallery]' }], drive: ['body-map-keyboard', 'body-map-flip'] },
+  { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] }
 ];
 
 /** Resolves the plan against the registry. Throws when a planned id is not in the registry (the index cannot drift). */
 export const resolveScenarios = (registry = VISUAL_FITNESS_STATE_REGISTRY, plan = SCENARIO_PLAN) =>
-  plan.map(({ id, drive, browserOnly = false }) => {
+  plan.map(({ id, drive, browserOnly = false, route, assertions }) => {
+    if (route !== undefined) {
+      if (!route.startsWith('/dev/')) throw new Error(`Scenario ${id} is not a /dev fixture route (${route})`);
+      if (!assertions || assertions.length === 0) throw new Error(`Scenario ${id} must assert something rendered`);
+      return { id, route, assertions, drive, family: 'dev-gallery', browserOnly };
+    }
     const state = registry.find((s) => s.id === id);
     if (!state) throw new Error(`Scenario ${id} is not in scripts/qa/visual-fitness-state-registry.mjs`);
     if (!browserOnly && !state.requestedRoute?.startsWith('/dev/')) throw new Error(`Scenario ${id} is not a /dev fixture route (${state.requestedRoute})`);
