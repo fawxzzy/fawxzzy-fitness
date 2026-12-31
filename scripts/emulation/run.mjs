@@ -139,6 +139,8 @@ const describeShifts = (shifts) => (shifts.length === 0 ? '' : ` [${shifts.slice
 const hasText =(page, needle) => page.waitForFunction((n) => (document.body?.innerText ?? '').toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
 
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
+const pressFlip = async (panel) => { const button = panel.locator('button').first(); try { await button.click({ timeout: 4000 }); } catch { await button.dispatchEvent('click'); } };
+
 const DRIVE_STEPS = {
   'keyboard-open': async ({ page, preset }) => {
     if (!preset.touch || preset.keyboard === 0) return { shots: [], skip: `no soft keyboard on ${preset.id}` };
@@ -153,6 +155,39 @@ const DRIVE_STEPS = {
     await sleep(MS.step);
     // The resize itself is the keyboard, not an app shift: keep the CLS the app earned before it.
     return { shots: ['keyboard-open'], after: async () => { await page.evaluate((v) => { window.__clsTotal = v; }, clsBefore); await page.setViewportSize({ width: preset.width, height: preset.height }); await sleep(MS.step); } };
+  },
+  // Body figure: press "Show back" / "Show front" and shoot both sides. The flip runs 460 ms, so wait past it before the shot.
+  // WebKit on Windows cannot scroll a button into view inside the dev gallery's own scroller; a DOM click is the fallback there.
+  'body-map-flip': async ({ page }) => {
+    const panel = page.locator('[data-exercise-info-body-map] [data-body-map-panel], [data-body-map-panel]').first();
+    await panel.waitFor({ state: 'attached', timeout: 15000 });
+    await panel.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
+    const figure = panel.locator('svg[data-body-map-view]').first();
+    const before = await figure.getAttribute('data-body-map-view');
+    await pressFlip(panel);
+    await sleep(MS.settle);
+    const after = await figure.getAttribute('data-body-map-view');
+    if (after === before) throw new Error(`the flip button did not turn the figure (still ${before})`);
+    return { shots: [`body-map-${after}`], after: async () => { await pressFlip(panel); await sleep(MS.settle); } };
+  },
+  // Body figure: a muscle is a button, so Tab/focus + Enter lights it and Space puts it out; aria-pressed must follow.
+  'body-map-keyboard': async ({ page }) => {
+    const pick = page.locator('g[role="button"][data-muscle][aria-pressed="false"]').first();
+    await pick.waitFor({ state: 'attached', timeout: 15000 });
+    // Pin the element by its muscle key: the pick selector above stops matching once the muscle is lit.
+    const muscle = page.locator(`g[role="button"][data-muscle="${await pick.getAttribute('data-muscle')}"]`).first();
+    await muscle.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
+    // Wait for React to attach the handler (hydration), or an early Enter does nothing.
+    await muscle.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onKeyDown === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 100); }; tick(); }));
+    await muscle.focus({ timeout: 4000 });
+    await page.keyboard.press('Enter');
+    await sleep(MS.step);
+    if ((await muscle.getAttribute('aria-pressed')) !== 'true') throw new Error('Enter did not light the focused muscle (aria-pressed stayed false)');
+    return { shots: ['body-map-muscle-lit'], after: async () => {
+      await page.keyboard.press('Space');
+      await sleep(MS.step);
+      if ((await muscle.getAttribute('aria-pressed')) !== 'false') throw new Error('Space did not put the muscle out again');
+    } };
   }
 };
 
@@ -277,7 +312,7 @@ const main = async () => {
   const outDir = ensureDir(resolve(args.out ?? join(ROOT, 'tmp', 'emulation', stamp)));
   const presetIds = args.preset === 'all' ? PRESETS.map((p) => p.id) : args.preset === 'default' ? DEFAULT_PRESET_IDS : args.preset.split(',');
   const presets = presetIds.map((id) => findPreset(id) ?? (() => { throw new Error(`Unknown preset ${id}. Known: ${PRESETS.map((p) => p.id).join(', ')}`); })());
-  const picked = args.scenario === 'all' ? all : args.scenario.split(',').map((id) => all.find((s) => s.id === id || s.id === `signed-in:${id}` || s.id === `auth:${id}`) ?? (() => { throw new Error(`Unknown scenario ${id}`); })());
+  const picked = args.scenario === 'all' ? all : args.scenario.split(',').map((id) => all.find((s) => s.id === id || s.id === `signed-in:${id}` || s.id === `auth:${id}` || s.id === `dev:${id}`) ?? (() => { throw new Error(`Unknown scenario ${id}`); })());
   const missing = PRESET_CATEGORIES.filter((c) => !new Set(presets.map((p) => p.category)).has(c));
   const server = args.url ? null : await startDevServer();
   const baseUrl = args.url ?? server.url;
