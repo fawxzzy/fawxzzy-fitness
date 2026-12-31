@@ -143,6 +143,11 @@ const MENU = { toggle: '[data-app-menu-toggle]', panel: '[data-app-menu-panel]',
 const menuOpen = (page) => page.waitForSelector(`${MENU.panel}[data-state="open"]`, { state: 'attached', timeout: 4000 });
 const menuClosed = (page) => page.waitForSelector(`${MENU.panel}[data-state="closed"]`, { state: 'attached', timeout: 4000 });
 const MENU_STAGGER_SETTLE_MS = 600; // 40 + 3 x 35 ms delay + 180 ms row animation, with margin
+/** Waits out the open animation: the nominal 600 ms, then until the panel and its rows run no animation or transition (slow engines such as headless WebKit start the 180 ms slide late; asserted values come from computed style, never from this wait). */
+const menuSettled = async (page) => {
+  await sleep(MENU_STAGGER_SETTLE_MS);
+  await page.waitForFunction((sel) => { const p = document.querySelector(sel); return !!p && p.getAnimations({ subtree: true }).every((a) => a.playState !== 'running'); }, MENU.panel, { timeout: 5000 });
+};
 const need = (ok, what) => { if (!ok) throw new Error(what); };
 /** Which element has focus: 'toggle', 'row:<index>' or the tag name. */
 const focusInfo = (page) => page.evaluate(({ toggle, row }) => {
@@ -152,15 +157,22 @@ const focusInfo = (page) => page.evaluate(({ toggle, row }) => {
   return i >= 0 ? `row:${i}` : a.tagName.toLowerCase();
 }, MENU);
 
+/** A real pointer tap at the button centre. Playwright's locator.click waits for a "stable" element, which never settles in WebKit on these pages (34 running ambient animations); a pointer tap is what a finger does anyway. */
+const tapToggle = async (page) => {
+  const b = await page.locator(MENU.toggle).boundingBox();
+  need(b, 'menu button has no box');
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+};
+
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
 const DRIVE_STEPS = {
   'menu-open': async ({ page, scenario }) => {
     need(await page.locator(MENU.toggle).count() === 1, 'menu button missing on a screen that shows it');
     const tb = await page.locator(MENU.toggle).boundingBox();
     need(tb && Math.round(tb.width) === 44 && Math.round(tb.height) === 44, `menu button is ${tb?.width}x${tb?.height}, expected 44x44`);
-    await page.locator(MENU.toggle).click({ timeout: 4000 });
+    await tapToggle(page);
     await menuOpen(page);
-    await sleep(MENU_STAGGER_SETTLE_MS);
+    await menuSettled(page);
     const m = await page.evaluate(({ toggle, panel, row }) => {
       const t = document.querySelector(toggle).getBoundingClientRect(); const p = document.querySelector(panel); const pr = p.getBoundingClientRect();
       const rows = [...document.querySelectorAll(row)]; const cs = getComputedStyle(p);
@@ -189,7 +201,7 @@ const DRIVE_STEPS = {
     // Keyboard only: no pointer touches the menu in this step.
     await page.locator(MENU.toggle).focus();
     await page.keyboard.press('Enter');
-    await menuOpen(page); await sleep(MENU_STAGGER_SETTLE_MS);
+    await menuOpen(page); await menuSettled(page);
     const start = await page.evaluate((row) => [...document.querySelectorAll(row)].findIndex((r) => r === document.activeElement), MENU.row);
     need(start >= 0 && await page.evaluate((row) => document.activeElement?.getAttribute('aria-current') === 'page', MENU.row), 'focus did not land on the current row at open');
     const expect = async (key, want) => { await page.keyboard.press(key); need(await focusInfo(page) === want, `${key}: focus is ${await focusInfo(page)}, expected ${want}`); };
@@ -206,8 +218,8 @@ const DRIVE_STEPS = {
   'menu-outside-tap': async ({ page, preset }) => {
     // An outside tap closes the menu and is swallowed: the click never reaches what was underneath (here a body listener).
     await page.evaluate(() => { window.__underClicks = 0; document.body.addEventListener('click', () => { window.__underClicks += 1; }); });
-    await page.locator(MENU.toggle).click({ timeout: 4000 });
-    await menuOpen(page); await sleep(MENU_STAGGER_SETTLE_MS);
+    await tapToggle(page);
+    await menuOpen(page); await menuSettled(page);
     await page.evaluate(() => { window.__underClicks = 0; }); // the toggle click itself bubbled to body: count only the outside tap
     await page.mouse.click(3, Math.round(preset.height / 2));
     await menuClosed(page); await sleep(150);
@@ -218,7 +230,7 @@ const DRIVE_STEPS = {
   },
   'menu-reduced-motion': async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.locator(MENU.toggle).click({ timeout: 4000 });
+    await tapToggle(page);
     await menuOpen(page); await sleep(150);
     const m = await page.evaluate(({ panel, row }) => ({ rise: getComputedStyle(document.querySelector(panel)).getPropertyValue('--fx-menu-rise').trim(), transition: getComputedStyle(document.querySelector(panel)).transitionDuration, rows: [...document.querySelectorAll(row)].map((r) => getComputedStyle(r).animationName), opacity: [...document.querySelectorAll(row)].map((r) => getComputedStyle(r).opacity) }), MENU);
     need(m.rise === '0px', `slide is ${m.rise} under reduced motion, expected 0px`);
@@ -232,7 +244,9 @@ const DRIVE_STEPS = {
     const pause = page.getByRole('button', { name: /Pause workout/i });
     need(await pause.count() === 1, 'live workout has no Pause pill');
     const b = await pause.boundingBox();
-    need(b && b.height >= 44 && b.x + b.width > preset.width - 40, 'Pause pill is not top right');
+    // Top right of the app column (on iPad and desktop the shell is a centred column, not the whole viewport).
+    const col = await pause.evaluate((el) => { const h = el.closest('header') ?? el.parentElement; const r = h.getBoundingClientRect(); return { right: r.right, top: r.top }; });
+    need(b && b.height >= 44 && b.x + b.width > col.right - 40 && b.y < col.top + 96, `Pause pill is not top right of the app column (pill ${JSON.stringify(b)}, column right ${col.right}, top ${col.top})`);
     return { shots: [] };
   },
   'running-pill': async ({ page }) => {
