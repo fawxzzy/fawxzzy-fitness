@@ -15,6 +15,50 @@ const config: Config = {
       colors: {
         accent: "rgb(var(--accent) / <alpha-value>)",
         "accent-strong": "rgb(var(--accent-strong) / <alpha-value>)",
+        // Version 6 roles (src/styles/tokens.ts, docs/redesign-v6/v6-build-handoff.md section 1). New screens use these names.
+        "ds-bg": "rgb(var(--ds-bg-rgb) / <alpha-value>)",
+        "ds-s1": "rgb(var(--ds-s1-rgb) / <alpha-value>)",
+        "ds-s2": "rgb(var(--ds-s2-rgb) / <alpha-value>)",
+        "ds-s3": "rgb(var(--ds-s3-rgb) / <alpha-value>)",
+        "ds-s4": "rgb(var(--ds-s4-rgb) / <alpha-value>)",
+        "ds-ink": "rgb(var(--ds-ink-rgb) / <alpha-value>)",
+        "ds-secondary": "rgb(var(--ds-secondary-rgb) / <alpha-value>)",
+        "ds-muted": "rgb(var(--ds-muted-rgb) / <alpha-value>)",
+        "ds-accent-fill": "rgb(var(--ds-accent-fill-rgb) / <alpha-value>)",
+        "ds-accent-text": "rgb(var(--ds-accent-text-rgb) / <alpha-value>)",
+        "ds-amber": "rgb(var(--ds-amber-rgb) / <alpha-value>)",
+        "ds-danger": "rgb(var(--ds-danger-rgb) / <alpha-value>)",
+        "ds-hairline": "var(--ds-hairline)",
+      },
+      fontSize: {
+        "ds-display": ["var(--ds-type-display-size)", { lineHeight: "var(--ds-type-display-line)", fontWeight: "800" }],
+        "ds-title": ["var(--ds-type-title-size)", { lineHeight: "var(--ds-type-title-line)", fontWeight: "750" }],
+        "ds-headline": ["var(--ds-type-headline-size)", { lineHeight: "var(--ds-type-headline-line)", fontWeight: "650" }],
+        "ds-body": ["var(--ds-type-body-size)", { lineHeight: "var(--ds-type-body-line)", fontWeight: "400" }],
+        "ds-callout": ["var(--ds-type-callout-size)", { lineHeight: "var(--ds-type-callout-line)", fontWeight: "400" }],
+        "ds-caption": ["var(--ds-type-caption-size)", { lineHeight: "var(--ds-type-caption-line)", fontWeight: "400" }],
+      },
+      borderRadius: {
+        "ds-card": "var(--ds-radius-card)",
+        "ds-pill": "var(--ds-radius-pill)",
+      },
+      minHeight: {
+        "ds-target": "var(--ds-target-min)",
+        "ds-main-button": "var(--ds-button-main-height)",
+      },
+      minWidth: {
+        "ds-target": "var(--ds-target-min)",
+      },
+      // Motion tokens; the durations are 0 under prefers-reduced-motion (globals.css), so these stop with no extra class.
+      transitionDuration: {
+        "ds-1": "var(--ds-dur-1)",
+        "ds-2": "var(--ds-dur-2)",
+        "ds-3": "var(--ds-dur-3)",
+      },
+      transitionTimingFunction: {
+        "ds-out": "var(--ds-ease-out)",
+        "ds-in-out": "var(--ds-ease-in-out)",
+        "ds-spring": "var(--ds-ease-spring)",
       },
       // Exercise card motion (docs/design-system/CARD-SYSTEM.md section 3.3). Every user of these pairs them with
       // `motion-reduce:animate-none`, so reduced motion shows the final, still state.
