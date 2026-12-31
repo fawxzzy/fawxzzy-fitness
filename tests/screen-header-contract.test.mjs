@@ -325,11 +325,11 @@ test("the detail-screen fixtures are fail-closed and render each route's own fra
   assert.match(page, /\}\) \{\r?\n\s*await assertDevPageAvailable\(\);/, "the guard is the first statement");
   const pageCode = page.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(pageCode, /supabase|requireUser/i, "fixtures use static data only");
-  for (const frame of ["<CreateDayScreen", "<DaysLibraryScreen>", "<AddExerciseScaffold"]) {
+  for (const frame of ["<CreateDayScreen", "<DaysLibraryScreen>", "<RoutineHomeFrame", "<AddExerciseScaffold"]) {
     assert.ok(page.includes(frame), `fixture renders ${frame}`);
   }
   const data = read("src/app/dev/detail-screens/fixtureData.ts");
-  for (const id of ["create-day", "copy-day", "days", "days-empty", "routine-add-exercise", "session-add-exercise"]) {
+  for (const id of ["create-day", "copy-day", "days", "days-empty", "routine-home", "routine-add-exercise", "session-add-exercise"]) {
     assert.ok(data.includes(`"${id}"`), `fixture id ${id}`);
   }
 });

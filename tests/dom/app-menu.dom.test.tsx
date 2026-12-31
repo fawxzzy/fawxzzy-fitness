@@ -165,6 +165,31 @@ test("Menu keyboard: open focuses the current row; Up/Down/Home/End move; Tab cy
   assert.equal(document.activeElement, button, "Escape returns focus to the button");
 });
 
+test("Menu keyboard: forward Tab from the button enters the panel (row 0), Shift+Tab from row 0 returns to the button, never the page behind", () => {
+  renderMenu("/history");
+  const button = toggle() as HTMLButtonElement;
+  act(() => {
+    button.focus();
+  });
+  fireEvent.click(button);
+  const key = (name: string, init: KeyboardEventInit = {}) => {
+    const target = document.activeElement ?? document.body;
+    // fireEvent returns false when the handler called preventDefault: the browser's own Tab move (to the page content) is cancelled.
+    return fireEvent.keyDown(target, { key: name, cancelable: true, ...init });
+  };
+  act(() => {
+    button.focus();
+  });
+  assert.equal(key("Tab"), false, "forward Tab from the button is taken over by the menu");
+  assert.equal(document.activeElement, rows()[0], "forward Tab from the button lands on row 0, not the page content");
+  act(() => {
+    rows()[0]?.focus();
+  });
+  assert.equal(key("Tab", { shiftKey: true }), false, "Shift+Tab from row 0 is taken over by the menu");
+  assert.equal(document.activeElement, button, "Shift+Tab from row 0 returns to the button, not the page behind");
+  assert.notEqual(document.activeElement, document.querySelector("[data-testid='behind']"));
+});
+
 test("Menu: the button turns into an X (toggle closes), picking a row closes and navigates via its link", () => {
   renderMenu("/today");
   fireEvent.click(toggle() as HTMLElement);

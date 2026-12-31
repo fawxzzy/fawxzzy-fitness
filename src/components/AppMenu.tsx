@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createAppMenu, type AppMenuController } from "@fawxzzy/app-kit/menu";
+import { createAppMenu, MENU_ITEM_SELECTOR, type AppMenuController } from "@fawxzzy/app-kit/menu";
 import type { CSSProperties, JSX, ReactNode, SVGProps } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -173,8 +173,30 @@ export function AppMenuControl({ items, currentHref, onNavigate, className }: Ap
         event.stopPropagation();
       }
     };
+    // Tab between the button and the first row. The kit's ring is [button, ...rows], but the panel is portalled to the
+    // end of <body>, so the browser's own next stop after the button is the page content and the previous stop before
+    // the first row is the page content too. Both edges of the button/row-0 seam are handled here, before the kit's
+    // listener (registered after this one), and the kit never sees these two presses.
+    const onTabKeyDown = (event: Event) => {
+      const key = event as KeyboardEvent;
+      if (key.key !== "Tab" || !controllerRef.current?.isOpen()) return;
+      const rows = [...panel.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)];
+      const first = rows[0];
+      if (!first) return;
+      const active = doc.activeElement;
+      if (!key.shiftKey && active === toggle) {
+        key.preventDefault();
+        key.stopImmediatePropagation();
+        first.focus();
+      } else if (key.shiftKey && active === first) {
+        key.preventDefault();
+        key.stopImmediatePropagation();
+        toggle.focus();
+      }
+    };
     doc.addEventListener("pointerdown", onPointerDown, true);
     doc.addEventListener("click", onClick, true);
+    doc.addEventListener("keydown", onTabKeyDown, true);
 
     const controller = createAppMenu({ toggle, panel });
     controllerRef.current = controller;
@@ -184,6 +206,7 @@ export function AppMenuControl({ items, currentHref, onNavigate, className }: Ap
       controllerRef.current = null;
       doc.removeEventListener("pointerdown", onPointerDown, true);
       doc.removeEventListener("click", onClick, true);
+      doc.removeEventListener("keydown", onTabKeyDown, true);
     };
   }, [controllerRef, panel, toggle]);
 

@@ -4,6 +4,7 @@ import test, { afterEach, beforeEach } from "node:test";
 import { Component, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppProviders, createRouterSpy } from "./providers.tsx";
+import { ScreenHeader } from "../../src/components/ui/app/ScreenHeader.tsx";
 import { TodayStartButton } from "../../src/app/today/TodayStartButton.tsx";
 import { ACTIVE_SESSION_HINT_KEY, readActiveSessionHint } from "../../src/lib/session-state-sync.ts";
 import { getProgressionAppliedPinsStorageKey } from "../../src/lib/progression-applied-pins.ts";
@@ -151,7 +152,7 @@ test("Today: Lock In clears the pin for that day, then starts the workout", asyn
 });
 
 // --- Transport failures (Today review 2026-11-19, HIGH): an HTML 500 or a dropped connection must not reach the app
-// error boundary (which replaced the whole app, tab bar included, with "Could not load"). The shell stays and one
+// error boundary (which replaced the whole app, header and menu included, with "Could not load"). The shell stays and one
 // error notice explains what happened.
 
 class ShellBoundary extends Component<{ children: ReactNode }, { crashed: boolean }> {
@@ -170,7 +171,7 @@ function renderInShell(props: Parameters<typeof TodayStartButton>[0]) {
   render(
     <AppProviders router={router} pathname="/today">
       <ShellBoundary>
-        <nav aria-label="Tabs">Today Routines History Settings</nav>
+        <ScreenHeader kind="tab" title="Today" />
         <TodayStartButton {...props} />
       </ShellBoundary>
     </AppProviders>,
@@ -202,7 +203,7 @@ for (const [name, respond] of [["an HTML 500 page", htmlServerError], ["a droppe
     const notice = await screen.findByRole("alert");
     assert.equal(notice.textContent?.includes(SESSION_START_FAILED_MESSAGE), true);
     assert.equal(screen.queryByText("Could not load"), null, "the error boundary did not replace the app");
-    assert.ok(screen.getByRole("navigation", { name: "Tabs" }), "the tab bar is still there");
+    assert.ok(screen.getByRole("button", { name: "Open menu" }), "the header and its menu button are still there");
     assert.deepEqual(calls.push, []);
     await waitFor(() => assert.ok(screen.getByRole("button", { name: "Start Workout" }), "the button is usable again"));
   });
@@ -217,7 +218,7 @@ for (const [name, respond] of [["an HTML 500 page", htmlServerError], ["a droppe
     const notice = await screen.findByRole("alert");
     assert.equal(notice.textContent?.includes(SESSION_RESUME_FAILED_MESSAGE), true);
     assert.equal(screen.queryByText("Could not load"), null);
-    assert.ok(screen.getByRole("navigation", { name: "Tabs" }));
+    assert.ok(screen.getByRole("button", { name: "Open menu" }), "the header and its menu button are still there");
     assert.deepEqual(calls.push, []);
     assert.equal(calls.refresh, 0, "an unanswered request does not refresh the page");
     assert.equal(readActiveSessionHint()?.sessionId, "s-live", "the workout may still be open, so its hint stays");

@@ -13,7 +13,7 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 const code = (path) => read(path).replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
 const detailScreens = [
-  "src/app/routines/[id]/page.tsx",
+  "src/app/routines/[id]/RoutineHomeFrame.tsx",
   "src/app/routines/[id]/new-workout-plan/CreateDayScreen.tsx",
   "src/app/routines/workout-plans/DaysLibraryScreen.tsx",
   "src/app/routines/[id]/edit/day/[dayId]/EditDaySettingsAutosaveForm.tsx",

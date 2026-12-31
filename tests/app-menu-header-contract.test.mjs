@@ -53,7 +53,13 @@ function menuProblems(menuSource, cssSource) {
     if (!pattern.test(menuSource)) problems.push(why);
   }
   if (/\bhref: "\/(?:today|routines|history|settings)"/.test(menuSource)) problems.push("AppMenu keeps its own destination list");
-  if (/addEventListener\("keydown"/.test(menuSource)) problems.push("AppMenu hand-rolls keyboard handling the kit already owns");
+  // One keydown listener is allowed: the Tab seam between the button and row 0 (the kit ring is [button, ...rows] but the panel is
+  // portalled to the end of <body>, so the browser alone would send Tab to the page behind). It may handle Tab and nothing else.
+  const keydownListeners = menuSource.match(/addEventListener\("keydown"/g) ?? [];
+  if (keydownListeners.length !== 1 || !/addEventListener\("keydown", onTabKeyDown/.test(menuSource)) problems.push("AppMenu hand-rolls keyboard handling the kit already owns (only the Tab seam handler is allowed)");
+  const tabSeam = menuSource.match(/const onTabKeyDown = [^]*?\n    \};/)?.[0] ?? "";
+  if (!/key\.key !== "Tab"/.test(tabSeam) || /"(Escape|ArrowDown|ArrowUp|Home|End)"/.test(tabSeam)) problems.push("the Tab seam handler must handle Tab only");
+  if (!/!key\.shiftKey && active === toggle[^]*first\.focus\(\)/.test(tabSeam) || !/key\.shiftKey && active === first[^]*toggle\.focus\(\)/.test(tabSeam)) problems.push("forward Tab from the button must enter row 0 and Shift+Tab from row 0 must return to the button");
   for (const [pattern, why] of [
     [/--fx-menu-width: 176px;/, "panel is 176px wide"],
     [/background-color: rgb\(9 13 18\);/, "panel is opaque rgb(9,13,18)"],

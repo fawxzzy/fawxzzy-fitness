@@ -218,6 +218,49 @@ const DRIVE_STEPS = {
     need(await page.waitForFunction(() => getComputedStyle(document.activeElement).outlineStyle !== 'none', null, { timeout: 3000 }).then(() => true, () => false), 'focused row has no visible focus ring');
     return { shots: ['menu-keyboard-focus'], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); need(await page.evaluate((s) => document.querySelector(s).getAttribute('aria-expanded') === 'false', MENU.toggle), 'button still reads expanded after Escape'); const closeT = await page.evaluate((s) => getComputedStyle(document.querySelector(s)).transitionDuration, MENU.panel); need(/(^|, )0\.14s/.test(closeT), `close transition is ${closeT}, expected 0.14s`); } };
   },
+  'menu-tab-entry': async ({ page }) => {
+    // Keyboard only, the seam the first review found: forward Tab from the button must go INTO the panel (row 0), and Shift+Tab from row 0 must come back to the button; neither may land on the page behind (the panel sits at the end of <body>).
+    await page.locator(MENU.toggle).focus();
+    await page.keyboard.press('Enter');
+    await menuOpen(page); await menuSettled(page);
+    const expect = async (key, want) => { await page.keyboard.press(key); const got = await focusInfo(page); need(got === want, `${key}: focus is ${got}, expected ${want}`); };
+    await page.keyboard.press('Home');
+    await expect('Shift+Tab', 'toggle');   // row 0 back to the button...
+    await expect('Tab', 'row:0');          // ...and forward from the button into the panel
+    // WebKit (Safari default) does not Tab onto links, so between rows its native Tab cannot move; ArrowDown is the row move there. The two seams (button <-> row 0) and the wrap are the menu's own handlers and run on every engine.
+    const native = page.context().browser()?.browserType().name() !== 'webkit';
+    const between = native ? 'Tab' : 'ArrowDown';
+    await expect(between, 'row:1');
+    await expect(between, 'row:2');
+    await expect(between, 'row:3');
+    await expect('Tab', 'toggle');         // the ring closes on the button
+    await expect('Tab', 'row:0');          // a full lap never touched the page content
+    await expect('Shift+Tab', 'toggle');
+    await expect('Shift+Tab', 'row:3');
+    await page.keyboard.press('Home');
+    return { shots: [], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); } };
+  },
+  'detail-header': async ({ page }) => {
+    // A detail screen with a long title and a trailing chip: Back 44 + one-line title with ellipsis + ONE chip + the 44px menu button, all inside the viewport and not overlapping.
+    const m = await page.evaluate(() => {
+      const header = document.querySelector('[data-screen-header="detail"]'); if (!header) return null;
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+      const back = header.querySelector('a[aria-label^="Back"], button[aria-label^="Back"]');
+      const h1 = header.querySelector('h1'); const chip = header.querySelector('[data-screen-header-trailing]'); const menu = header.querySelector('[data-app-menu-toggle]');
+      const cs = getComputedStyle(h1);
+      return { back: box(back), title: box(h1), chip: box(chip), menu: box(menu), trailing: header.querySelectorAll('[data-screen-header-trailing]').length, titleText: h1.textContent.trim(), clipped: h1.scrollWidth > h1.clientWidth + 1, ellipsis: cs.textOverflow, nowrap: cs.whiteSpace, lines: Math.round(h1.getBoundingClientRect().height / parseFloat(cs.lineHeight)), fontSize: cs.fontSize, fontWeight: cs.fontWeight, vw: window.innerWidth };
+    });
+    need(m, 'no detail header on this screen');
+    need(m.back && Math.round(m.back.w) === 44 && Math.round(m.back.h) === 44, `Back is ${m.back?.w}x${m.back?.h}, expected 44x44`);
+    need(m.menu && Math.round(m.menu.w) === 44 && Math.round(m.menu.h) === 44, `menu button is ${m.menu?.w}x${m.menu?.h}, expected 44x44`);
+    need(m.trailing === 1 && m.chip, `${m.trailing} trailing items, expected exactly one chip`);
+    need(m.title.h <= 29 && m.lines === 1 && m.nowrap === 'nowrap' && m.ellipsis === 'ellipsis', `title is not one ellipsised line (height ${m.title.h}, ${m.nowrap}, ${m.ellipsis})`);
+    need(m.clipped, `the long title "${m.titleText}" was not clipped, so the ellipsis path was not exercised`);
+    need(m.fontSize === '22px' && Number(m.fontWeight) === 600, `title is ${m.fontSize}/${m.fontWeight}, expected 22px/600`);
+    need(m.back.r <= m.title.x + 1 && m.title.r <= m.chip.x + 1 && m.chip.r <= m.menu.x + 1, `header items overlap: back ${m.back.r}, title ${m.title.x}-${m.title.r}, chip ${m.chip.x}-${m.chip.r}, menu ${m.menu.x}`);
+    need(m.menu.r <= m.vw + 0.5 && m.back.x >= -0.5, 'header items leave the viewport');
+    return { shots: ['detail-header'] };
+  },
   'menu-outside-tap': async ({ page, preset }) => {
     // An outside tap closes the menu and is swallowed: the click never reaches what was underneath (here a body listener).
     await page.evaluate(() => { window.__underClicks = 0; document.body.addEventListener('click', () => { window.__underClicks += 1; }); });

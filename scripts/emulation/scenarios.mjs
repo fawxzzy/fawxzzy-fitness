@@ -31,11 +31,12 @@ export const SCENARIO_PLAN = [
   { id: 'signed-in:today-default', drive: ['menu-open', 'running-pill-hidden'], currentRow: 'Today' },
   { id: 'signed-in:active-workout-session', drive: ['workout-header'] },
   { id: 'signed-in:session-logger-strength-weight', drive: ['keyboard-open'] },
-  { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
+  { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-tab-entry', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
   { id: 'signed-in:history-sessions-compact', drive: ['menu-open'], currentRow: 'History' },
   { id: 'signed-in:settings-default', drive: ['menu-open'], currentRow: 'Settings' },
   { id: 'auth:login', drive: [] },
   { id: 'auth:login-remembered-password', drive: ['keyboard-open'] },
+  { id: 'dev:detail-header-long-title-chip', route: '/dev/detail-screens?screen=routine-home&long=1', assertions: [{ kind: 'selector', value: '[data-screen-header="detail"] [data-screen-header-trailing]' }], drive: ['detail-header', 'menu-open', 'menu-tab-entry'], currentRow: 'Routines' },
   { id: 'dev:body-map', route: '/dev/body-map', assertions: [{ kind: 'selector', value: '[data-body-map-gallery]' }], drive: ['body-map-keyboard', 'body-map-flip'] },
   { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] }
 ];
@@ -46,7 +47,7 @@ export const resolveScenarios = (registry = VISUAL_FITNESS_STATE_REGISTRY, plan 
     if (route !== undefined) {
       if (!route.startsWith('/dev/')) throw new Error(`Scenario ${id} is not a /dev fixture route (${route})`);
       if (!assertions || assertions.length === 0) throw new Error(`Scenario ${id} must assert something rendered`);
-      return { id, route, assertions, drive, family: 'dev-gallery', browserOnly };
+      return { id, route, assertions, drive, family: 'dev-gallery', browserOnly, currentRow };
     }
     const state = registry.find((s) => s.id === id);
     if (!state) throw new Error(`Scenario ${id} is not in scripts/qa/visual-fitness-state-registry.mjs`);
