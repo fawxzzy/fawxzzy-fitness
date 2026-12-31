@@ -38,6 +38,24 @@ test('a planned id missing from the registry throws instead of drifting silently
   assert.throws(() => resolveScenarios([{ id: 'x', requestedRoute: '/today' }], [{ id: 'x', drive: [] }]), /not a \/dev fixture route/);
 });
 
+test('a direct /dev plan entry (the body map gallery) resolves without a registry state, and only on /dev', () => {
+  const resolved = resolveScenarios();
+  const gallery = resolved.find((s) => s.id === 'dev:body-map');
+  assert.ok(gallery, 'dev:body-map is planned');
+  assert.equal(gallery.route, '/dev/body-map');
+  assert.ok(gallery.assertions.some((a) => a.kind === 'selector' && a.value === '[data-body-map-gallery]'));
+  assert.throws(() => resolveScenarios(VISUAL_FITNESS_STATE_REGISTRY, [{ id: 'dev:x', route: '/today', assertions: [{ kind: 'selector', value: 'main' }], drive: [] }]), /not a [/]dev fixture route/);
+  assert.throws(() => resolveScenarios(VISUAL_FITNESS_STATE_REGISTRY, [{ id: 'dev:x', route: '/dev/x', assertions: [], drive: [] }]), /must assert something/);
+});
+
+test('every drive step named in the plan is implemented by run.mjs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
+  for (const step of new Set(SCENARIO_PLAN.flatMap((entry) => entry.drive))) {
+    assert.ok(source.includes(`'${step}': async`), `drive step ${step} has an implementation in run.mjs`);
+  }
+});
+
 test('the network guard allows only the dev origin and inline URLs', () => {
   const origin = 'http://127.0.0.1:3000';
   assert.equal(isAllowedUrl('http://127.0.0.1:3000/dev/mobile-regression?scenario=x', origin), true);

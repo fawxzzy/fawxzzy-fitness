@@ -4,23 +4,81 @@
 
 :root {
   color-scheme: dark;
-  --bg-0: 7 17 27;
-  --bg-1: 11 23 36;
-  --bg-2: 15 29 45;
+  /* Version 6 design system (docs/redesign-v6/v6-build-handoff.md section 1). The --ds-* block below is the one source of
+     the version 6 values (typed mirror: src/styles/tokens.ts, kept equal by src/styles/tokens.contract.test.ts). The legacy
+     names in the rest of this block alias those roles where the role is the same, so the app picks the palette up without
+     touching components. */
+  --ds-bg-rgb: 6 13 21; /* #060d15 */
+  --ds-s1-rgb: 12 22 33; /* #0c1621 card and list surface */
+  --ds-s2-rgb: 18 30 43; /* #121e2b nested surface, field */
+  --ds-s3-rgb: 27 42 57; /* #1b2a39 raised surface, sheet */
+  --ds-s4-rgb: 36 54 73; /* #243649 grabber, chip off state */
+  --ds-ink-rgb: 243 246 249; /* #f3f6f9 */
+  --ds-secondary-rgb: 178 191 204; /* #b2bfcc */
+  --ds-muted-rgb: 119 136 154; /* #77889a */
+  --ds-accent-fill-rgb: 32 151 78; /* #20974e: the one main action only (a theme overrides --accent, not this) */
+  --ds-accent-text-rgb: 95 211 148; /* #5fd394: success and progress text */
+  --ds-amber-rgb: 240 178 78; /* #f0b24e status and new bests */
+  --ds-danger-rgb: 255 92 106; /* #ff5c6a destructive actions */
+  --ds-hairline: rgb(178 191 204 / 0.08);
 
-  --surface-1-rgb: 9 13 18;
-  --surface-2-rgb: 10 11 15;
-  --surface-3-rgb: 40 40 44;
+  --ds-font-family: -apple-system, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
+  --ds-numeric: tabular-nums;
+  --ds-tracking-tight: -0.02em;
+  --ds-type-display-size: 40px;
+  --ds-type-display-line: 44px;
+  --ds-type-display-weight: 800;
+  --ds-type-title-size: 28px;
+  --ds-type-title-line: 32px;
+  --ds-type-title-weight: 750;
+  --ds-type-headline-size: 20px;
+  --ds-type-headline-line: 26px;
+  --ds-type-headline-weight: 650;
+  --ds-type-body-size: 17px;
+  --ds-type-body-line: 24px;
+  --ds-type-body-weight: 400;
+  --ds-type-callout-size: 15px;
+  --ds-type-callout-line: 20px;
+  --ds-type-callout-weight: 400;
+  --ds-type-caption-size: 13px;
+  --ds-type-caption-line: 16px;
+  --ds-type-caption-weight: 400;
+
+  --ds-space-base: 4px;
+  --ds-space-8: 8px;
+  --ds-space-16: 16px;
+  --ds-space-24: 24px;
+  --ds-space-32: 32px;
+  --ds-space-48: 48px;
+  --ds-target-min: 44px;
+  --ds-button-main-height: 56px;
+  --ds-radius-card: 20px;
+  --ds-radius-pill: 999px;
+
+  --ds-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ds-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ds-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ds-dur-1: 140ms;
+  --ds-dur-2: 240ms;
+  --ds-dur-3: 380ms;
+
+  --bg-0: var(--ds-bg-rgb);
+  --bg-1: var(--ds-s1-rgb);
+  --bg-2: var(--ds-s2-rgb);
+
+  --surface-1-rgb: var(--ds-s1-rgb);
+  --surface-2-rgb: var(--ds-s1-rgb);
+  --surface-3-rgb: var(--ds-s2-rgb); /* shell (dock, raised): s2, because muted text is 4.63:1 on s2 but 4.02:1 on s3 */
 
   --stroke-soft: 38 181 94;
   --stroke-strong: 38 181 94;
-  --text-primary: 244 248 252;
-  --text-secondary: 205 217 232;
-  --text-muted: 144 164 188;
+  --text-primary: var(--ds-ink-rgb);
+  --text-secondary: var(--ds-secondary-rgb);
+  --text-muted: var(--ds-muted-rgb);
   /* Design foundation (docs/ui/FOUNDATION.md): ONE green and ONE red. The theme script (lib/app-theme.ts) still writes
      every legacy name below inline for custom themes, so the names stay; at default they all point at one palette value. */
-  --palette-green-rgb: 32 151 78;
-  --palette-red-rgb: 238 62 78;
+  --palette-green-rgb: 32 151 78; /* equals --ds-accent-fill-rgb (pinned by app-theme.test.ts and tokens.contract.test.ts) */
+  --palette-red-rgb: var(--ds-danger-rgb);
   --accent-mint: var(--palette-green-rgb);
   --accent-mint-strong: 68 168 106;
   --accent-blue: var(--palette-green-rgb);
@@ -29,11 +87,11 @@
   --metric-accent-rgb: var(--palette-green-rgb);
   --selection-rgb: var(--palette-green-rgb);
   --loader-scan-rgb: 32 121 78;
-  --accent-yellow-off: 240 178 78;
-  --accent-yellow-on: 240 178 78;
+  --accent-yellow-off: var(--ds-amber-rgb);
+  --accent-yellow-on: var(--ds-amber-rgb);
   --accent-purple: var(--palette-green-rgb);
   --success-rgb: var(--palette-green-rgb);
-  --warning-rgb: 240 178 78;
+  --warning-rgb: var(--ds-amber-rgb);
   --danger-rgb: var(--palette-red-rgb);
   /* Legacy red names: aliases of the one danger red (custom themes already set --accent-red = danger). */
   --accent-red: var(--danger-rgb);
@@ -108,7 +166,7 @@
   --button-destructive-bg-hover: 58 21 29 / 0.98;
   --button-destructive-bg-active: 34 13 20 / 1;
   --button-destructive-text: 255 238 241;
-  --button-destructive-border: 238 62 78 / 0.58;
+  --button-destructive-border: 255 92 106 / 0.58;
 
   --button-focus-ring: rgb(var(--accent) / 0.32);
   --button-transition: 120ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -126,7 +184,7 @@
   --action-chrome-shell-highlight: rgb(255 255 255 / 0.03);
 
   --radius-xl: 1.875rem;
-  --radius-lg: 1.5rem;
+  --radius-lg: 1.25rem;
   --radius-md: 1.25rem;
   --radius-sm: 1rem;
   --radius-pill: 999px;
@@ -216,7 +274,7 @@
   --app-notice-max-width: 26rem;
   --content-max: 430px;
   --section-gap: 12px;
-  --card-radius: 24px;
+  --card-radius: var(--ds-radius-card);
   --exercise-picker-mobile-tray-max-h: 11rem;
   --exercise-row-shell-padding-x: 0.875rem;
   --exercise-row-shell-padding-y-compact: 0.5625rem;
@@ -286,7 +344,7 @@
 
 @media (max-width: 640px) {
   :root {
-    --card-radius: 22px;
+    --card-radius: var(--ds-radius-card);
     --exercise-row-shell-padding-x: 0.75rem;
     --exercise-row-shell-padding-y-compact: 0.425rem;
     --exercise-row-shell-padding-y-detailed: 0.625rem;
@@ -323,11 +381,75 @@
   --ambient-orb-filter: blur(34px);
 }
 
+/* Version 6 motion contract: --ds-motion is the flag script reads (1 = motion allowed); every duration token is 0 under
+   prefers-reduced-motion, so any transition or animation written with var(--ds-dur-*) stops with no per-rule work.
+   Asserted by src/app/reduced-motion.contract.test.ts. */
+:root {
+  --ds-motion: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-motion: 0;
+    --ds-dur-1: 0ms;
+    --ds-dur-2: 0ms;
+    --ds-dur-3: 0ms;
+  }
+}
+
+/* Version 6 type scale as utilities (docs/redesign-v6/v6-build-handoff.md section 1). Sentence case, no uppercase tracked
+   labels; numbers use tabular figures and tight tracking via .ds-num. */
+.ds-display {
+  font-size: var(--ds-type-display-size);
+  line-height: var(--ds-type-display-line);
+  font-weight: var(--ds-type-display-weight);
+  letter-spacing: -0.03em;
+}
+
+.ds-title {
+  font-size: var(--ds-type-title-size);
+  line-height: var(--ds-type-title-line);
+  font-weight: var(--ds-type-title-weight);
+  letter-spacing: -0.022em;
+}
+
+.ds-headline {
+  font-size: var(--ds-type-headline-size);
+  line-height: var(--ds-type-headline-line);
+  font-weight: var(--ds-type-headline-weight);
+  letter-spacing: -0.015em;
+}
+
+.ds-body {
+  font-size: var(--ds-type-body-size);
+  line-height: var(--ds-type-body-line);
+  font-weight: var(--ds-type-body-weight);
+  letter-spacing: -0.005em;
+}
+
+.ds-callout {
+  font-size: var(--ds-type-callout-size);
+  line-height: var(--ds-type-callout-line);
+  font-weight: var(--ds-type-callout-weight);
+}
+
+.ds-caption {
+  font-size: var(--ds-type-caption-size);
+  line-height: var(--ds-type-caption-line);
+  font-weight: var(--ds-type-caption-weight);
+}
+
+.ds-num {
+  font-variant-numeric: var(--ds-numeric);
+  letter-spacing: var(--ds-tracking-tight);
+}
+
 body {
   min-height: 100%;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  font-family: var(--ds-font-family);
   background-color: rgb(var(--bg));
   background-image: linear-gradient(180deg, rgb(var(--bg-1)), rgb(var(--bg-0)) 42%, rgb(var(--bg-0)));
   color: rgb(var(--text));

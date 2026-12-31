@@ -16,11 +16,11 @@ export function renderOfflineHtml(buildId) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#07111b" />
+<meta name="theme-color" content="#060d15" />
 <title>Fitness - offline</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:#07111b;color:#f1f5f2;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+html,body{margin:0;min-height:100%;background:#060d15;color:#f1f5f2;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
 .brand{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 0 0}
 .brand__mark{width:34px;height:34px;border-radius:11px;background:#20974e;color:#04100a;display:grid;place-items:center;font-weight:800;font-size:19px;letter-spacing:-0.02em}

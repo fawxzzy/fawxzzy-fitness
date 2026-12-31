@@ -31,7 +31,7 @@ const APP_NAME = "FawxzzyFitness";
 const APP_DESCRIPTION = "Track sessions and progress with a focused training workflow.";
 const APP_PREVIEW_IMAGE = "/brand/fitness-app-icon.png";
 const APP_ICON_VERSION = "fitness-fox-20260626";
-const DEFAULT_APP_SHELL_COLOR = "#07111b";
+const DEFAULT_APP_SHELL_COLOR = "#060d15";
 // iOS home-screen PWAs misplace bottom-anchored UI when black-translucent is
 // combined with viewport-fit=cover, so keep the status bar in default mode.
 const IOS_STANDALONE_STATUS_BAR_STYLE = "default" as const;

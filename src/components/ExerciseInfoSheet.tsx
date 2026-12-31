@@ -52,6 +52,8 @@ import { getExerciseHowToImageSrc } from "@/lib/exerciseImages";
 import type { ExerciseHistoryDayGroup, ExerciseHistoryPoint } from "@/lib/exercise-info";
 import { buildExerciseInfoSurfaceMetrics, type ExerciseInfoReviewSection } from "@/lib/exercise-info-presentation";
 import { getRecoveryExerciseFallbackDescription } from "@/lib/exercise-metadata";
+import { BodyMapPanel } from "@/components/body-map";
+import { resolveExerciseBodyMapMuscles } from "@/lib/body-map-muscles";
 import type { ExerciseProgressionLifelineSummary } from "@/lib/progression-lifeline-summary";
 import { STRETCH_HUB_GUIDE_COPY, STRETCH_HUB_HERO_SRC, isStretchHubExercise } from "@/lib/stretch-library";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
@@ -2712,6 +2714,7 @@ export function ExerciseInfoSheet({
   const normalizedPresentationKind = normalizeExerciseInfoTagValue(statsSectionState.stats?.presentationKind ?? null);
   const normalizedEquipment = normalizeExerciseInfoTagValue(exercise?.equipment ?? null);
   const showEquipmentOverviewTag = Boolean(normalizedEquipment) && normalizedEquipment !== normalizedPresentationKind;
+  const bodyMapMuscles = resolveExerciseBodyMapMuscles(exercise).ordered;
   const overviewTags = filterUniqueMetricItems([
     statsSectionState.stats?.presentationKind ? { label: "Style", value: toTitleCase(statsSectionState.stats.presentationKind) } : null,
     showEquipmentOverviewTag && exercise?.equipment ? { label: "Equipment", value: toTitleCase(exercise.equipment) } : null,
@@ -2781,6 +2784,14 @@ export function ExerciseInfoSheet({
                   />
                 ) : (
                   <>
+                    {bodyMapMuscles.length > 0 ? (
+                      <AppPanel className={cn(appTokens.detailSection, exerciseInfoBorderlessPanelClassName, "p-2.5")} data-exercise-info-body-map>
+                        <div className={cn(exerciseInfoStripCardClassName, "min-w-0 space-y-2 px-3 py-3")}>
+                          <ExerciseInfoSectionHeader title="Muscles" />
+                          <BodyMapPanel key={exercise.id} muscles={bodyMapMuscles} />
+                        </div>
+                      </AppPanel>
+                    ) : null}
                     <AppPanel className={cn(appTokens.detailSection, exerciseInfoBorderlessPanelClassName, "p-2.5")}>
                       <div className="grid gap-2.5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-stretch">
                         <div className={cn(exerciseInfoStripCardClassName, "min-w-0 px-3 py-3 lg:flex lg:h-full lg:flex-col lg:justify-between")}>

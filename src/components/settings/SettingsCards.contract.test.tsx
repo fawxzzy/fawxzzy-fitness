@@ -9,7 +9,6 @@ import { ToastProvider } from "../ui/ToastProvider.tsx";
 import { AccountAchievementsSection } from "./AccountAchievementsSection.tsx";
 import { AppThemeSettings } from "./AppThemeSettings.tsx";
 import { DataSettingsSection } from "./DataSettingsSection.tsx";
-import { DiscordAccessSettings } from "./DiscordAccessSettings.tsx";
 import { ProAccessSettings } from "./ProAccessSettings.tsx";
 import { SettingsFloatingHeader } from "./SettingsFloatingHeader.tsx";
 import { SettingsScreenStateProvider } from "./SettingsScreenState.tsx";
@@ -41,7 +40,6 @@ const settingsFiles = [
   "AccountAchievementsSection.tsx",
   "AppThemeSettings.tsx",
   "DataSettingsSection.tsx",
-  "DiscordAccessSettings.tsx",
   "ProAccessSettings.tsx",
   "SettingsCard.tsx",
   "SettingsFloatingHeader.tsx",
@@ -66,10 +64,10 @@ const freePlan: ProAccessSnapshot = {
 };
 
 test("Settings sections keep their order and titles; Account navigates, the rest expand", () => {
-  assert.deepEqual([...SETTINGS_SECTION_ORDER], ["account", "units", "pro", "data", "theme", "discord"]);
+  assert.deepEqual([...SETTINGS_SECTION_ORDER], ["account", "units", "pro", "data", "theme"]);
   assert.deepEqual(
     SETTINGS_SECTION_ORDER.map((section) => getSettingsSectionMeta(section)?.title),
-    ["Account", "Units & time zone", "Pro Access", "Data", "App Theme", "Discord Connector"],
+    ["Account", "Units & time zone", "Pro Access", "Data", "App Theme"],
   );
 
   const account = render(<SettingsSectionCard section="account" href="/account" />);
@@ -232,16 +230,6 @@ test("Data: cards for snapshot, export options and preview; real radio groups; p
   assert.match(dataSource, /updateQaLlelVisibilityAction\(formData\)/);
   assert.match(dataSource, /formData\.set\("showQaLlelData", nextQaVisible \? "1" : "0"\)/);
   assert.match(dataSource, /has-\[:focus-visible\]/, "the visually hidden radios show a focus ring on their tile");
-});
-
-test("Discord: join link is a 44px target, the token field is named by its full visible label, no sub-11px text", () => {
-  const html = render(<DiscordAccessSettings />);
-
-  assert.match(html, /<h3[^>]*>Join the Discord<\/h3>/);
-  assert.match(html, /<h3[^>]*>One-time key<\/h3>/);
-  assertLabelPointsAtControl(html, "Discord verification token");
-  assert.match(html, /min-h-11/);
-  assert.doesNotMatch(html, /text-\[(?:[0-9]|10)(?:\.\d+)?px\]/);
 });
 
 test("No Settings or Account file strips a card at the call site or keeps the old accordion", () => {

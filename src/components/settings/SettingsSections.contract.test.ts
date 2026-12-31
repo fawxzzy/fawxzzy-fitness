@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -35,7 +35,7 @@ test("Account opens the shared account portal (account.fawxzzy.com); Sign out st
 });
 
 test("Every deep-linkable section still opens: section keys, page resolver and the panel switch agree", () => {
-  for (const section of ["account", "units", "pro", "data", "discord", "theme"]) {
+  for (const section of ["account", "units", "pro", "data", "theme"]) {
     assert.match(stateSource, new RegExp(`"${section}"`));
     assert.match(settingsPageSource, new RegExp(`section === "${section}"`));
   }
@@ -43,6 +43,12 @@ test("Every deep-linkable section still opens: section keys, page resolver and t
   assert.match(sectionsSource, /expandedSection === "units" \? <UnitsSettings saved=\{units\} action=\{unitsAction\} \/>/);
   assert.match(settingsPageSource, /units=\{readUnitsSettings\(profile\)\}/);
   assert.match(sectionsSource, /expandedSection === "theme" \? <AppThemeSettings \/>/);
-  assert.match(sectionsSource, /expandedSection === "discord" \? <DiscordAccessSettings \/>/);
   assert.match(sectionsSource, /<DataSettingsSection\s+canAccessQaLlelUi=\{canAccessQaVisibilitySetting\}/);
+});
+
+test("Settings lists no Discord card: no section key, panel, card file or token UI", () => {
+  assert.doesNotMatch(sectionsSource, /discord/i);
+  assert.doesNotMatch(stateSource, /discord/i);
+  assert.doesNotMatch(settingsPageSource, /discord/i);
+  assert.equal(existsSync(new URL("./DiscordAccessSettings.tsx", import.meta.url)), false);
 });
