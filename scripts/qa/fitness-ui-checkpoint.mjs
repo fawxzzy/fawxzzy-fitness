@@ -143,7 +143,6 @@ async function main() {
         "Current Session",
         "Add Exercise",
         "Account/settings accordion",
-        "Discord Connector",
         "mobile/real-phone LAN path",
       ],
       tier3ReleaseCheckpoint: [

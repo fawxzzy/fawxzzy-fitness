@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { AppThemeSettings } from "@/components/settings/AppThemeSettings";
 import { DataSettingsSection } from "@/components/settings/DataSettingsSection";
-import { DiscordAccessSettings } from "@/components/settings/DiscordAccessSettings";
 import { ProAccessSettings } from "@/components/settings/ProAccessSettings";
 import { UnitsSettings, type UnitsSettingsAction } from "@/components/settings/UnitsSettings";
 import { updateUnitsSettingsAction } from "@/app/settings/units-actions";
@@ -33,7 +32,7 @@ type SettingsSectionMeta = {
  * Settings sections in screen order. `account` opens the Fawxzzy account portal; every other section expands in place.
  * Achievements moved to History > Progress (`/history/progression`); `/settings?section=achievements` redirects there.
  */
-export const SETTINGS_SECTION_ORDER: readonly SettingsSectionId[] = ["account", "units", "pro", "data", "theme", "discord"];
+export const SETTINGS_SECTION_ORDER: readonly SettingsSectionId[] = ["account", "units", "pro", "data", "theme"];
 
 export function getSettingsSectionMeta(section: SettingsSectionId): SettingsSectionMeta | null {
   switch (section) {
@@ -47,8 +46,6 @@ export function getSettingsSectionMeta(section: SettingsSectionId): SettingsSect
       return { title: "Pro Access", summary: "Your plan and billing" };
     case "data":
       return { title: "Data", summary: "Your saved data and export" };
-    case "discord":
-      return { title: "Discord Connector", summary: "Join the community and get a verification key" };
     default:
       return null;
   }
@@ -198,7 +195,7 @@ export function SettingsSectionsClient({
   };
   const offlineNotice = !isOnline ? (
     <CardNotice tone="attention">
-      You are offline. Theme and saved choices still work; billing, export and Discord keys need a connection.
+      You are offline. Theme and saved choices still work; billing and export need a connection.
     </CardNotice>
   ) : null;
 
@@ -251,7 +248,6 @@ export function SettingsSectionsClient({
         />
       ) : null}
       {expandedSection === "theme" ? <AppThemeSettings /> : null}
-      {expandedSection === "discord" ? <DiscordAccessSettings /> : null}
     </div>
   );
 }

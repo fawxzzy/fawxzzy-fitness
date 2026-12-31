@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 /**
  * Dev-only fixture of the Settings screen on the card system (docs/design-system/CARD-SYSTEM.md, section 7.3).
- * `?section=account|units|pro|data|theme|discord` opens that section; no parameter shows the section list;
+ * `?section=account|units|pro|data|theme` opens that section; no parameter shows the section list;
  * `&plan=pro|ending|unconfigured` shows the subscribed, cancelling or checkout-not-ready Pro states.
  * `&preview=error|slow` makes the export preview fail or never answer (error and loading states), `&qa=1` shows the QA
  * data switch, `&who=long` uses a very long account name. Static fixture data only: no Supabase client, no session, and the

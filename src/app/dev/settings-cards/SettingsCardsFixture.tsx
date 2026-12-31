@@ -10,7 +10,7 @@ import { MainTabScreen } from "@/components/ui/app/MainTabScreen";
 import { appTokens } from "@/components/ui/app/tokens";
 import type { ProAccessSnapshot } from "@/lib/billing/pro-access-snapshot";
 
-const SECTION_KEYS = ["account", "units", "pro", "data", "discord", "theme"] as const;
+const SECTION_KEYS = ["account", "units", "pro", "data", "theme"] as const;
 
 // Fixture only: saving units never reaches a server or a profile.
 async function fixtureUnitsAction(): Promise<{ ok: true }> {

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-export type SettingsSectionKey = "account" | "units" | "pro" | "data" | "discord" | "theme" | null;
+export type SettingsSectionKey = "account" | "units" | "pro" | "data" | "theme" | null;
 
 const SettingsScreenStateContext = createContext<{
   expandedSection: SettingsSectionKey;
