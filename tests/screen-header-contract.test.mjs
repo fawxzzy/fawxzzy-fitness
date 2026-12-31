@@ -40,7 +40,7 @@ test("ScreenHeader has two kinds, a left-aligned single-line h1, and no centred 
 
 test("the four tab screens render the standard tab header", () => {
   const cases = [
-    // No navigation in the header: the bottom tab bar switches sections (DESIGN-CONTRACT.md 15.6).
+    // The header drop-down menu is added by ScreenHeader itself, so a tab screen never passes it (DESIGN-CONTRACT.md 15.6).
     ["src/app/today/page.tsx", /<ScreenHeader\s+kind="tab"\s+title="Today"/],
     ["src/app/today/TodayDayPicker.tsx", /<ScreenHeader\s+kind="tab"\s+title="Today"/],
     ["src/app/routines/page.tsx", /<ScreenHeader kind="tab" title="Routines"/],
@@ -73,12 +73,12 @@ test("Today's header is one subtitle line, with no info rail, pipes or status ch
 });
 
 test("tabs are Today / Routines / History / Settings and never leave the app", () => {
-  // The one destination list (src/lib/app-tabs.ts); AppTabBar.tsx only adds icons.
+  // The one destination list (src/lib/app-tabs.ts); AppMenu.tsx only adds icons.
   const destinations = read("src/lib/app-tabs.ts");
   const list = destinations.slice(destinations.indexOf("export const APP_TAB_DESTINATIONS"), destinations.indexOf("] as const;"));
   const labels = [...list.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(labels, ["Today", "Routines", "History", "Settings"]);
-  for (const source of [list, read("src/components/AppTabBar.tsx")]) {
+  for (const source of [list, read("src/components/AppMenu.tsx")]) {
     assert.doesNotMatch(source, /href: "\/account"|account\.fawxzzy\.com|getFitnessAccountPortalUrl/);
   }
 });
@@ -178,7 +178,7 @@ test("the live workout header is title, one day · routine line, Back and at mos
   assert.doesNotMatch(client, /buildCurrentSessionHeaderInfoRailItems|sessionHeaderInfoItems|isExerciseOpen \?/);
 });
 
-test("live workout: Pause top right is the one header exit (back to Today, workout keeps running); no left Back, no tab bar", () => {
+test("live workout: Pause top right is the one header exit (back to Today, workout keeps running); no left Back, no menu button", () => {
   // Zac 2026-11-23 replaced the two-step Back (close the open exercise, then history-first back) with Pause. Drafts
   // persist in the session draft store, so leaving with an exercise open loses nothing.
   const controls = read("src/components/SessionHeaderControls.tsx");
@@ -307,7 +307,7 @@ test("both Add exercise routes share the one detail frame: title, day · routine
   assert.match(scaffold, /<ScreenHeader\s+kind="detail"/);
   assert.match(scaffold, /title = "Add exercise"/);
   assert.match(scaffold, /back=\{<ScreenHeaderBackButton href=\{backHref\} label=\{backLabel\} \/>\}/);
-  assert.match(scaffold, /topNavMode="none"/, "no tab bar on a detail screen");
+  assert.match(scaffold, /topNavMode="none"/, "no bottom nav on a detail screen");
   for (const [path, backLabel] of [
     ["src/app/routines/[id]/edit/day/[dayId]/add-exercise/page.tsx", "Back to day"],
     ["src/app/session/[id]/add-exercise/page.tsx", "Back to workout"],

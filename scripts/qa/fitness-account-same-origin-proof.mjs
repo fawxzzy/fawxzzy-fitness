@@ -68,10 +68,10 @@ for (const target of targets) {
       const email = document.querySelector('input[name="email"]');
       const username = document.querySelector('input[name="username"]');
       const title = [...document.querySelectorAll("h1, h2")].find((entry) => entry.textContent?.trim() === "Account");
-      // The old top tab bar is gone; the bottom tab bar (DESIGN-CONTRACT 15.6) may show on Account, a read-only child of
-      // Settings, and then it marks only Settings as current.
+      // The bottom tab bar is retired; the header menu (DESIGN-CONTRACT 15.6) shows its button on Account, a read-only child of
+      // Settings, and when open it marks only Settings as current.
       const legacyTabBar = document.querySelector('nav[aria-label="App tabs"]');
-      const activeMenuRow = document.querySelector('nav[aria-label="Sections"] [aria-current="page"]');
+      const activeMenuRow = document.querySelector('nav[aria-label="Main"] [aria-current="page"]');
       const anchors = [...document.querySelectorAll("a[href]")].map((anchor) => new URL(anchor.getAttribute("href") ?? "", location.href));
       const rect = (entry) => entry?.getBoundingClientRect() ?? null;
       const backRect = rect(back);
@@ -110,7 +110,7 @@ for (const target of targets) {
     assert.equal(metrics.legacyTabBar, false, `${target.id}: the old app tab bar came back`);
     assert.ok(
       metrics.activeMenuRow === null || metrics.activeMenuRow === "Settings",
-      `${target.id}: tab bar marks ${metrics.activeMenuRow} as current on Account (expected Settings or no bar)`,
+      `${target.id}: menu marks ${metrics.activeMenuRow} as current on Account (expected Settings or a closed menu)`,
     );
     assert.ok(metrics.backWidth >= 44 && metrics.backHeight >= 44, `${target.id}: back control is smaller than 44px`);
     assert.ok(metrics.saveHeight >= 44 && metrics.signOutHeight >= 44, `${target.id}: bottom actions are smaller than 44px`);

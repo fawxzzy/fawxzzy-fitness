@@ -1,5 +1,5 @@
-// Bottom tab bar, header colour, inline offline status, header anchor and dock look
-// (docs/design-system/DESIGN-CONTRACT.md section 15.6, docs/mobile-shell-contract.md "Bottom tab bar"). Source-level
+// Header drop-down menu, header colour, inline offline status, header anchor and dock look
+// (docs/design-system/DESIGN-CONTRACT.md section 15.6, docs/mobile-shell-contract.md "Header drop-down menu"). Source-level
 // checks with mutation guards: each checker is also run against a broken copy of the source to prove it fails.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -37,24 +37,36 @@ function headerTokenProblems(tokensSource) {
   return problems;
 }
 
-function tabBarProblems(barSource) {
+// The menu is the shared kit's (`@fawxzzy/app-kit/menu`), configured only: no second copy of its behaviour or CSS.
+function menuProblems(menuSource, cssSource) {
   const problems = [];
   for (const [pattern, why] of [
-    [/<nav aria-label="Sections" data-app-tab-bar=""/, "bar is a labelled nav carrying the layout hook"],
-    [/aria-current=\{isActive && !pendingHref \? "page" : undefined\}/, "current tab is marked"],
-    [/resolveAppTabBarVisibility\(/, "visibility comes from the one rule function"],
-    [/APP_TAB_DESTINATIONS\.map\(/, "tabs are built from the one destination list"],
-    [/if \(!visible\) \{\s*return null;/, "hidden means no node (the body:has rule switches off with it)"],
-    [/pb-\[env\(safe-area-inset-bottom,0px\)\]/, "bar carries the home-indicator inset"],
-    [/\bh-14\b/, "tabs are 56px tall (44px floor)"],
-    [/motion-reduce:transition-none/, "reduced motion turns the transition off"],
+    [/from "@fawxzzy\/app-kit\/menu"/, "behaviour comes from the shared kit, not a hand-built menu"],
+    [/createAppMenu\(\{ toggle, panel \}\)/, "the kit controller is created with the toggle and the panel"],
+    [/aria-label="Main"/, "the panel is a labelled nav"],
+    [/aria-current=\{item\.href === currentHref \? "page" : undefined\}/, "the current row is marked"],
+    [/resolveAppMenuVisibility\(/, "visibility comes from the one rule function"],
+    [/APP_TAB_DESTINATIONS\.map\(/, "rows are built from the one destination list"],
+    [/if \(!visible\) \{\s*return null;/, "hidden means no node"],
+    [/createPortal\(panelNode, host\)/, "the panel is portalled out of the header"],
   ]) {
-    if (!pattern.test(barSource)) problems.push(why);
+    if (!pattern.test(menuSource)) problems.push(why);
   }
-  const tokens = barSource.slice(barSource.indexOf("export const appTabBarTokens"), barSource.indexOf("} as const;"));
-  if (RAW_COLOUR.test(tokens)) problems.push("raw colour in tab bar tokens");
-  if (/\bhref: "\/(?:today|routines|history|settings)"/.test(barSource)) problems.push("AppTabBar keeps its own destination list");
-  if (/\b(?:fixed|absolute)\b[^"]*\bbottom-0\b/.test(tokens)) problems.push("bar is an overlay; it must stay in flow after <main>");
+  if (/\bhref: "\/(?:today|routines|history|settings)"/.test(menuSource)) problems.push("AppMenu keeps its own destination list");
+  if (/addEventListener\("keydown"/.test(menuSource)) problems.push("AppMenu hand-rolls keyboard handling the kit already owns");
+  for (const [pattern, why] of [
+    [/--fx-menu-width: 176px;/, "panel is 176px wide"],
+    [/background-color: rgb\(9 13 18\);/, "panel is opaque rgb(9,13,18)"],
+    [/--fx-menu-border: rgb\(var\(--accent\) \/ 0\.62\);/, "1px keyline is the accent at 62%"],
+    [/--fx-elev-menu: 0 0 18px rgb\(var\(--accent\) \/ 0\.16\), 0 18px 40px rgb\(var\(--bg-app\) \/ 0\.55\);/, "glow is the spec glow"],
+    [/--fx-menu-rise: 10px;/, "10px slide"],
+    [/--fx-menu-open-ms: 180ms;/, "opens in 180ms"],
+    [/--fx-menu-close-ms: 140ms;/, "closes in 140ms"],
+    [/animation-delay: calc\(40ms \+ var\(--app-menu-row, 0\) \* 35ms\);/, "rows stagger at 40 + i x 35 ms"],
+    [/@media \(prefers-reduced-motion: reduce\) \{[^]*?--fx-menu-rise: 0px;[^]*?\.app-menu-item \{\s*animation: none;/, "reduced motion turns the slide and the stagger off"],
+  ]) {
+    if (!pattern.test(cssSource)) problems.push(why);
+  }
   return problems;
 }
 
@@ -99,38 +111,53 @@ test("header titles use the app accent on every screen, from tokens only", () =>
   assert.notDeepEqual(headerTokenProblems(tokens.replace("text-[rgb(var(--accent))]", "text-[#20974e]")), []);
 });
 
-test("ScreenHeader puts the inline status after the title and holds no navigation", () => {
+test("ScreenHeader puts the inline status after the title, then at most one trailing chip, then the menu slot", () => {
   const header = read("src/components/ui/app/ScreenHeader.tsx");
   assert.match(header, /<h1 className=\{screenHeaderTokens\.title\} title=\{title\}>\{title\}<\/h1>\s*\{status \?\? null\}/);
-  assert.doesNotMatch(header, /\bappMenu\b|ScreenHeaderMenu|data-app-notice-anchor/);
+  assert.match(header, /data-screen-header-menu="true"><AppMenu \/>/, "the menu button is the last item of the header row");
+  assert.ok(header.indexOf("screenHeaderTokens.trailing") < header.indexOf("<AppMenu />"), "the trailing chip comes before the menu button");
+  assert.match(header, /appMenu = true/, "the menu is on by default and a sheet header opts out");
+  assert.doesNotMatch(header, /data-app-notice-anchor/);
   const tokens = read("src/components/ui/app/headerTokens.ts");
   assert.match(tokens, /row: "flex min-h-11 min-w-0 items-start/, "row is top aligned so the title shares the button line");
+  assert.match(tokens, /menuSlot: "flex shrink-0/, "the menu slot never shrinks");
 });
 
-test("one bottom tab bar in the root layout after <main>; the hamburger and every header menu are gone", () => {
+test("the header drop-down menu replaces the bottom tab bar: one workout pill after <main>, no AppTabBar anywhere", () => {
   const layout = read("src/app/layout.tsx");
-  assert.match(layout, /<\/main>\s*\{\/\*[^]*?\*\/\}\s*<AppTabBar \/>/, "the bar is the in-flow sibling right after <main>");
-  assert.equal((layout.match(/<AppTabBar\b/g) ?? []).length, 1, "mounted once");
+  assert.match(layout, /<\/main>\s*\{\/\*[^]*?\*\/\}\s*<WorkoutRunningPill \/>/, "the pill is the in-flow sibling right after <main>");
+  assert.equal((layout.match(/<WorkoutRunningPill\b/g) ?? []).length, 1, "mounted once");
+  assert.doesNotMatch(layout, /AppTabBar/);
+  assert.match(layout, /import "@fawxzzy\/app-kit\/menu\/menu\.css";\s*\n\s*import "\.\/globals\.css";\s*\n\s*import "\.\/app-menu\.css";/, "kit CSS, then globals, then the Fitness values");
   const css = read("src/app/globals.css");
-  assert.match(css, /body:has\(> \[data-app-tab-bar\]\) #app-main \{\s*--app-dock-safe-padding-bottom: 2px;/, "docks above the bar drop their own safe-area padding");
-  for (const path of ["src/components/AppNav.tsx", "src/lib/app-menu.ts", "src/components/ui/app/ScreenHeaderMenu.tsx"]) {
+  assert.match(css, /body:has\(> \[data-app-running-pill\]\) #app-main \{\s*--app-dock-safe-padding-bottom: 2px;/, "docks above the pill drop their own safe-area padding");
+  assert.doesNotMatch(css, /data-app-tab-bar/);
+  for (const path of ["src/components/AppTabBar.tsx", "src/components/AppNav.tsx", "src/lib/app-menu.ts", "src/components/ui/app/ScreenHeaderMenu.tsx"]) {
     assert.equal(existsSync(join(root, path)), false, `${path} is deleted`);
   }
-  const offenders = listSourceFiles("src").filter((path) => /<AppMenu\b|<AppNav\b|headerMenu=|\bappMenu\b|ScreenHeaderMenu/.test(read(path)));
+  const offenders = listSourceFiles("src").filter((path) => /<AppTabBar\b|\bAppTabBarPreview\b|useHideAppTabBar|<AppNav\b|headerMenu=|ScreenHeaderMenu/.test(read(path)));
   assert.deepEqual(offenders, []);
-  // Zac 2026-11-23: the live workout owns the screen (Pause top right, Finish in the dock); the bar is hidden there.
+  // Zac 2026-11-23: the live workout owns the screen (Pause top right, Finish in the dock); the menu is hidden there.
   assert.match(read("src/lib/app-tabs.ts"), /if \(section === "session"\) return "workout";/);
+  assert.match(read("src/lib/app-tabs.ts"), /kind === "tab" \|\| kind === "child"/);
+  const pkg = JSON.parse(read("package.json"));
+  assert.match(pkg.dependencies["@fawxzzy/app-kit"], /^github:fawxzzy\/fawxzzy-app-kit#v\d+\.\d+\.\d+$/, "the kit is pinned to a tag");
 });
 
-test("the tab bar is accessible, built from the shared rules and token-only", () => {
-  const bar = read("src/components/AppTabBar.tsx");
-  assert.deepEqual(tabBarProblems(bar), []);
+test("the menu is the shared kit's, configured only, and token-only on the Fitness side", () => {
+  const menu = read("src/components/AppMenu.tsx");
+  const css = read("src/app/app-menu.css");
+  assert.deepEqual(menuProblems(menu, css), []);
   // Mutation guards.
-  assert.notDeepEqual(tabBarProblems(bar.replace('aria-label="Sections" ', "")), []);
-  assert.notDeepEqual(tabBarProblems(bar.replace("text-[rgb(var(--accent))]", "text-emerald-400")), []);
-  assert.notDeepEqual(tabBarProblems(bar.replace("APP_TAB_DESTINATIONS.map(", "LOCAL_TABS.map(")), []);
-  assert.notDeepEqual(tabBarProblems(`${bar}\nconst extra = [{ href: "/today", label: "Today" }];`), []);
-  assert.notDeepEqual(tabBarProblems(bar.replace('"relative z-10 flex-none', '"fixed inset-x-0 bottom-0 z-10 flex-none')), []);
+  assert.notDeepEqual(menuProblems(menu.replace('"@fawxzzy/app-kit/menu"', '"./localMenu"'), css), []);
+  assert.notDeepEqual(menuProblems(menu.replace("APP_TAB_DESTINATIONS.map(", "LOCAL_TABS.map("), css), []);
+  assert.notDeepEqual(menuProblems(`${menu}\nconst extra = [{ href: "/today", label: "Today" }];`, css), []);
+  assert.notDeepEqual(menuProblems(menu, css.replace("--fx-menu-width: 176px;", "--fx-menu-width: 216px;")), []);
+  assert.notDeepEqual(menuProblems(menu, css.replace("background-color: rgb(9 13 18);", "background-color: rgb(9 13 18 / 0.9);")), []);
+  assert.notDeepEqual(menuProblems(menu, css.replace(/(\.app-menu-item \{\s*)animation: none;/, "$1animation: x;")), []);
+  // No raw colours outside the one spec background and the panel colour triplet.
+  const colours = css.replace(/^\s*\/\*[^]*?\*\//m, "").replace(/rgb\(9 13 18\)/g, "").replace(/--fx-panel-strong: 9 13 18;/, "");
+  assert.doesNotMatch(colours, /#[0-9a-fA-F]{3,8}\b|\b(?:emerald|green|lime|teal)-\d/);
 });
 
 test("the offline state is inline on the header title line, never a body pill", () => {
@@ -172,13 +199,14 @@ test("notice anchor: no header menu slot any more; the Pause pill or the floatin
   assert.match(read("src/components/SessionHeaderControls.tsx"), /APP_NOTICE_ANCHOR_ATTRIBUTE/);
 });
 
-test("layers: the bar is in flow, not a layer; toasts stay at 110 under sheets", () => {
+test("layers: the menu is above content and below toasts; the pill is in flow, not a layer", () => {
   const toasts = read("src/components/ui/ToastProvider.tsx");
   assert.match(toasts, /z-\[110\]/, "toasts stay at 110");
+  assert.match(read("src/app/app-menu.css"), /--fx-menu-z: 60;/, "the menu panel sits above content and docks, under the listbox menu, toasts and sheets");
   const layout = read("src/app/layout.tsx");
   assert.match(layout, /<main id="app-main" className="[^"]*\brelative z-10\b/);
   const contract = read("docs/design-system/DESIGN-CONTRACT.md");
-  assert.match(contract, /The bottom tab bar is not a layer: it is in flow after `<main>`/);
+  assert.match(contract, /The workout running pill is not a layer: it is in flow after `<main>`/);
 });
 
 test("dock buttons are flat: no gloss gradient, no drop shadow, token colours", () => {

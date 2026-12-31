@@ -6,7 +6,7 @@ import { ActionFeedbackToasts } from "@/components/ActionFeedbackToasts";
 import { ClientBundleRecoveryBootstrap } from "@/components/ClientBundleRecoveryBootstrap";
 import { ServiceWorkerBootstrap } from "@/components/ServiceWorkerBootstrap";
 import { AppLoaderHost } from "@/components/AppLoaderHost";
-import { AppTabBar } from "@/components/AppTabBar";
+import { WorkoutRunningPill } from "@/components/WorkoutRunningPill";
 import { RouteLoading } from "@/components/RouteLoading";
 import { ProtectedAppInstallGate } from "@/components/install/ProtectedAppInstallGate";
 import { AppAmbientThemeBootstrap } from "@/components/ui/AppAmbientThemeBootstrap";
@@ -23,7 +23,9 @@ import { CURRENT_APP_BUILD_ID } from "@/lib/app-build";
 import { APP_BOOT_PREFERENCES_COOKIE_KEY, readAppBootPreferencesCookieValue } from "@/lib/app-boot-preferences";
 import { getAppThemeCssVariables, getAppThemeSignature } from "@/lib/app-theme";
 import { resolveCanonicalAppOrigin } from "@/lib/app-origin";
+import "@fawxzzy/app-kit/menu/menu.css";
 import "./globals.css";
+import "./app-menu.css";
 
 const APP_NAME = "FawxzzyFitness";
 const APP_DESCRIPTION = "Track sessions and progress with a focused training workflow.";
@@ -163,8 +165,8 @@ export default async function RootLayout({
               <ProtectedAppInstallGate>{children}</ProtectedAppInstallGate>
             </Suspense>
           </main>
-          {/* The bottom tab bar: an in-flow sibling after <main>, so <main> ends above it (src/lib/app-tabs.ts decides where it shows). */}
-          <AppTabBar />
+          {/* The "workout running" pill: an in-flow sibling after <main>, so <main> ends above it (src/lib/app-tabs.ts decides where it shows). */}
+          <WorkoutRunningPill />
         </ToastProvider>
       </body>
     </html>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { ContentRail } from "@/components/layout/ContentRail";
 import { ScrollScreenWithBottomActions } from "@/components/layout/ScrollScreenWithBottomActions";
 import { SettingsFloatingHeader } from "@/components/settings/SettingsFloatingHeader";
@@ -144,7 +144,7 @@ export function SettingsCardsFixture({
 
   return (
     <MainTabScreen topNavMode="none" ambientPreset="today">
-      <AppTabBarPreview pathname="/settings" />
+      <AppMenuPreview pathname="/settings" />
       <SettingsScreenStateProvider initialExpandedSection={initialExpandedSection}>
         <ScrollScreenWithBottomActions
           floatingHeader={<SettingsFloatingHeader />}

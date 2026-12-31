@@ -10,7 +10,7 @@ import {
   applySessionRegressionScenarioState,
   mobileRegressionSelectedSessionExerciseByScenarioId,
 } from "@/app/dev/mobile-regression/sessionScenarioFixtures";
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { deriveSessionTargetHint } from "@/lib/session-target-hints";
 import { OfflineSyncBadge } from "@/components/OfflineSyncBadge";
 import { AddExerciseScaffold } from "@/components/exercises/AddExerciseScaffold";
@@ -274,9 +274,9 @@ async function noopSyncQueuedSetLogsAction(_: unknown) {
   return { ok: true as const, data: { results: [] } };
 }
 
-// The product route each fixture stands in for, so the real bottom tab bar shows (or hides) exactly as it would
+// The product route each fixture stands in for, so the real header menu shows (or hides) exactly as it would
 // there (src/lib/app-tabs.ts decides; the preview only applies under /dev).
-const REGRESSION_TAB_BAR_PATHS: Record<MobileRouteKey, string> = {
+const REGRESSION_MENU_PATHS: Record<MobileRouteKey, string> = {
   today: "/today",
   session: "/session/fixture",
   routines: "/routines",
@@ -297,7 +297,7 @@ function RegressionMarker({ scenario }: { scenario: MobileFixtureScenario }) {
   return (
     <>
       <div hidden data-mobile-regression-root="true" data-mobile-regression-id={scenario.id} data-mobile-regression-screen={scenario.screen} />
-      <AppTabBarPreview pathname={REGRESSION_TAB_BAR_PATHS[scenario.route]} />
+      <AppMenuPreview pathname={REGRESSION_MENU_PATHS[scenario.route]} />
     </>
   );
 }

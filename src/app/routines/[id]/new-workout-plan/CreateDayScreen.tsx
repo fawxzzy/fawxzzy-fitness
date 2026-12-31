@@ -6,7 +6,7 @@ import { ScreenHeader } from "@/components/ui/app/ScreenHeader";
 import { ScreenHeaderBackButton } from "@/components/ui/app/ScreenHeaderBackButton";
 
 // The Create day / Copy a day screen frame (DESIGN-CONTRACT.md section 15): a detail screen with Back on the
-// left and no tab bar. Shared by the route and its `/dev/detail-screens` fixture so the fixture shows what users see.
+// left and no menu button. Shared by the route and its `/dev/detail-screens` fixture so the fixture shows what users see.
 export function CreateDayScreen({
   targetDayLabel,
   routineName,

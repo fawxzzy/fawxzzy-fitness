@@ -1,6 +1,6 @@
 "use client";
 
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { ContentRail } from "@/components/layout/ContentRail";
 import { ScrollScreenWithBottomActions } from "@/components/layout/ScrollScreenWithBottomActions";
 import { MainTabScreen } from "@/components/ui/app/MainTabScreen";
@@ -97,7 +97,7 @@ export function RoutinesLab({ state, fail, hang }: { state: RoutinesLabState; fa
   if (state === "detail" || state === "detail-add-day") {
     return (
       <MainTabScreen topNavMode="none" ambientPreset="viewDay">
-        <AppTabBarPreview pathname="/routines/lab" />
+        <AppMenuPreview pathname="/routines/lab" />
         <ScrollScreenWithBottomActions
           floatingHeader={(
             <ScreenHeader
@@ -142,7 +142,7 @@ export function RoutinesLab({ state, fail, hang }: { state: RoutinesLabState; fa
 
   return (
     <MainTabScreen topNavMode="none" ambientPreset="viewDay">
-      <AppTabBarPreview pathname="/routines" />
+      <AppMenuPreview pathname="/routines" />
       <ScrollScreenWithBottomActions
         floatingHeader={<ScreenHeader kind="tab" title="Routines" />}
       >

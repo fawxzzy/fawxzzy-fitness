@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 // The one "Add exercise" screen frame (DESIGN-CONTRACT.md section 15), shared by the routine day editor
 // (`/routines/[id]/edit/day/[dayId]/add-exercise`) and the live workout (`/session/[id]/add-exercise`):
 // ScreenHeader kind="detail" with Back on the left, title "Add exercise", one `<day> · <routine>` subtitle,
-// no tab bar, and the exercise chooser below. Same job, same pattern on both routes.
+// no menu button, and the exercise chooser below. Same job, same pattern on both routes.
 export function AddExerciseScaffold({
   title = "Add exercise",
   subtitle,

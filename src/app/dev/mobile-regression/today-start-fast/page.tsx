@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { RegressionBodyFlag } from "@/app/dev/mobile-regression/RegressionBodyFlag";
 import { DevTodayStartFastFixture, type DevTodayStartFastState } from "@/app/dev/mobile-regression/today-start-fast/DevTodayStartFastFixture";
 import { TodayStartButton } from "@/app/today/TodayStartButton";
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { BottomActionSingle } from "@/components/layout/CanonicalBottomActions";
 import { ContentRail } from "@/components/layout/ContentRail";
 import { PublishBottomActions } from "@/components/layout/PublishBottomActions";
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 const STATES: readonly DevTodayStartFastState[] = ["first-run", "restore", "pick-routine", "choose", "plan", "in-session", "done"];
 
 /**
- * Wave 2 "Start fast" Today states inside the real Today screen (header slots, dock, tab bar), drawn with the live
+ * Wave 2 "Start fast" Today states inside the real Today screen (header slots, dock, header menu), drawn with the live
  * components: `?state=first-run` (no routines, no workouts: three starter plans), `restore` (every routine archived:
  * plans plus "Restore a routine"), `pick-routine` (routines exist, none active: pick one of yours), `choose` (an
  * unreadable count, or workouts but no routines: the plain Routines card), `plan` (a just-picked plan, compact list
@@ -44,7 +44,7 @@ export default async function DevTodayStartFastPage(props: { searchParams?: Prom
 
   return (
     <MainTabScreen topNavMode="none" ambientPreset="today">
-      <AppTabBarPreview pathname="/today" />
+      <AppMenuPreview pathname="/today" />
       <RegressionBodyFlag />
       <div hidden data-mobile-regression-root="true" data-mobile-regression-id={`today-start-fast-${state}`} data-mobile-regression-screen="today" />
       <ScrollScreenWithBottomActions

@@ -2422,6 +2422,7 @@ export function ExerciseInfoSheet({
       <ScreenHeader
         kind="detail"
         title={exercise?.name ?? "Exercise"}
+        appMenu={false}
         subtitle={metadata.length > 0 ? metadata.join(" · ") : null}
         back={(
           <ScreenHeaderBackButton

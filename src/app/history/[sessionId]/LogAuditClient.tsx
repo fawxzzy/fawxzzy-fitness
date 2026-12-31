@@ -12,7 +12,7 @@ import {
   updateLogExerciseSetAction,
   updateLogMetaAction,
 } from "@/app/actions/history";
-import { useHideAppTabBar } from "@/components/AppTabBar";
+import { useHideAppMenu } from "@/components/AppMenu";
 import { BottomDockButton } from "@/components/layout/BottomDockButton";
 import { usePublishBottomActions } from "@/components/layout/bottom-actions";
 import { getBottomActionButtonClassName } from "@/components/layout/bottomActionIntents";
@@ -953,8 +953,8 @@ export function LogAuditClient({
   const { navigateReturn } = useReturnNavigation(backHref);
   const [isPending, startTransition] = useTransition();
   const [isEditing, setIsEditing] = useState(false);
-  // Edit mode is an editor (Cancel / Save dock): the bottom tab bar steps aside until it closes (src/lib/app-tabs.ts).
-  useHideAppTabBar(isEditing);
+  // Edit mode is an editor (Cancel / Save dock): the header menu button and the running pill step aside until it closes (src/lib/app-tabs.ts).
+  useHideAppMenu(isEditing);
   const [dayName, setDayName] = useState(initialDayName);
   const [sessionNotes, setSessionNotes] = useState(initialNotes ?? "");
   const [expandedExerciseId, setExpandedExerciseId] = useState<string | null>(initialExpandedExerciseId);

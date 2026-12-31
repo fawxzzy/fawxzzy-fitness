@@ -46,21 +46,21 @@ The canonical mobile shell for route surfaces with persistent top chrome and/or 
    - Pattern: `intent -> shared primitive -> surface label mapping`.
    - Usage note: color follows `intent`; label follows the owning surface/workflow copy.
 
-## Bottom tab bar
+## Header drop-down menu
 
-One bar (`AppTabBar`, `src/components/AppTabBar.tsx`), mounted once in the root layout as an in-flow sibling after `<main id="app-main">`. `<main>` shrinks by its height, so every screen (and its bottom dock) ends above the bar and nothing scrolls behind it. The bar carries `env(safe-area-inset-bottom)` itself; while it is on screen `body:has(> [data-app-tab-bar]) #app-main` sets `--app-dock-safe-padding-bottom: 2px`, so a dock above it does not add the home-indicator inset a second time. Hidden = not rendered (no node), so the rule switches off with it.
+One menu (`AppMenu`, `src/components/AppMenu.tsx`, behaviour from `@fawxzzy/app-kit/menu`): a 44x44 button that is the last item of the shared `ScreenHeader`, opening a 176px panel portalled to `<body>` (z 60). The bottom tab bar is retired, so nothing is reserved at the bottom for navigation. While a workout is open, one in-flow "workout running" pill (`WorkoutRunningPill`) follows `<main id="app-main">` on the main screens; it carries `env(safe-area-inset-bottom)` and `body:has(> [data-app-running-pill]) #app-main` sets `--app-dock-safe-padding-bottom: 2px` so a dock above it does not add the home-indicator inset a second time. Hidden = not rendered (no node), so the rule switches off with it.
 
-Where it shows is decided by ONE function, `resolveAppTabBarVisibility({ pathname, suppressed, keyboardOpen })` in `src/lib/app-tabs.ts` (`classifyAppRoute` + two overrides). Unit table: `src/lib/app-tabs.test.ts` (`VISIBILITY_TABLE`, keep in step with this one).
+Where the menu button shows is decided by ONE function, `resolveAppMenuVisibility({ pathname, suppressed })` in `src/lib/app-tabs.ts` (`classifyAppRoute` + one override). The pill follows it through `resolveWorkoutRunningPillVisibility` (menu rule, a workout open, not on `/today`). Unit table: `src/lib/app-tabs.test.ts` (`VISIBILITY_TABLE`, keep in step with this one).
 
-| Kind | Routes | Bar |
+| Kind | Routes | Menu button |
 |---|---|---|
 | tab | `/today`, `/routines`, `/history`, `/settings` | visible |
-| child (read-only) | `/routines/<id>` (routine home), `/routines/workout-plans` (Days), `/history/<id>` (session detail), `/history/exercises`, `/history/progression`, `/account` (Settings is active) | visible |
-| workout | `/session/**` (live workout, its add exercise) | hidden |
+| child (read-only) | `/routines/<id>` (routine home), `/routines/workout-plans` (Days), `/history/<id>` (session detail), `/history/exercises`, `/history/progression`, `/account` (Settings is current) | visible |
+| workout | `/session/**` (live workout, its add exercise): a `Pause` pill to Today instead | hidden |
 | flow | `/routines/new`, `/routines/<id>/edit/**` (editors, add exercise), `/routines/<id>/new-day`, `/routines/<id>/new-workout-plan`, `/routines/<id>/days/**` | hidden |
 | outside (fail closed) | `/`, auth (`/login`, `/signup`, `/forgot-password`, `/reset-password`, `/auth/**`), `/entry`, `/install`, `/curated-onboarding`, `/review/**`, `/privacy`, `/terms`, `/offline`, `/exercises/**`, `/dev/**`, anything unlisted | hidden |
 
-Overrides (both hide, never show): `suppressed` (an in-route editor calls `useHideAppTabBar(true)`: History session Edit with its Cancel / Save dock) and `keyboardOpen` (an editable element is focused AND the layout viewport shrank by more than 150px; iOS and Chrome Android resize only the visual viewport, so there the bar simply stays under the keyboard and nothing jumps). Confirm sheets and pickers are modals over the screen and cover the bar. `/dev` fixtures show the bar as their product route with `AppTabBarPreview` (ignored outside `/dev`); dev never prefetches.
+Override (hides, never shows): `suppressed` (an in-route editor calls `useHideAppMenu(true)`: History session Edit with its Cancel / Save dock). The old keyboard-open override is gone: the menu is a header control, so a keyboard never covers it. Confirm sheets and pickers are modals over the screen and cover the panel. `/dev` fixtures show the menu as their product route with `AppMenuPreview` (ignored outside `/dev`); dev never prefetches.
 
 ## Bottom Action Pattern (No Container)
 
