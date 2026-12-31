@@ -83,7 +83,6 @@ const CALLERS = [
   "src/app/routines/[id]/edit/day/[dayId]/EditableRoutineDayExerciseList.tsx",
   "src/components/settings/AppThemeSettings.tsx",
   "src/components/settings/DataSettingsSection.tsx",
-  "src/components/settings/DiscordAccessSettings.tsx",
   "src/components/session/SessionExerciseFeedbackPrompt.tsx",
 ];
 

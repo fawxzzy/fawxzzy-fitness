@@ -33,7 +33,6 @@ function resolveSettingsSection(value: string | string[] | undefined) {
     || section === "units"
     || section === "pro"
     || section === "data"
-    || section === "discord"
     || section === "theme"
     ? section
     : null;
