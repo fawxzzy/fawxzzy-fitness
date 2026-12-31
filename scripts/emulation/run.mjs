@@ -147,6 +147,14 @@ const MENU_STAGGER_SETTLE_MS = 600; // 40 + 3 x 35 ms delay + 180 ms row animati
 const menuSettled = async (page) => {
   await sleep(MENU_STAGGER_SETTLE_MS);
   await page.waitForFunction((sel) => { const p = document.querySelector(sel); return !!p && p.getAnimations({ subtree: true }).every((a) => a.playState !== 'running'); }, MENU.panel, { timeout: 5000 });
+  // WebKit on slow CI can still be sliding when getAnimations() reports idle: wait until the panel top holds still for 3 frames.
+  await page.waitForFunction((sel) => {
+    const p = document.querySelector(sel); if (!p) return false;
+    const w = window; const top = p.getBoundingClientRect().top;
+    if (w.__menuLastTop === top) w.__menuStable = (w.__menuStable || 0) + 1; else { w.__menuLastTop = top; w.__menuStable = 0; }
+    return w.__menuStable >= 3;
+  }, MENU.panel, { timeout: 5000, polling: 'raf' });
+  await page.evaluate(() => { delete window.__menuLastTop; delete window.__menuStable; });
 };
 const need = (ok, what) => { if (!ok) throw new Error(what); };
 /** Which element has focus: 'toggle', 'row:<index>' or the tag name. */
