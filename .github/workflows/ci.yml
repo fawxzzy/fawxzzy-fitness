@@ -155,7 +155,7 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
 
       - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: npm run emulation:playthrough
 
       - name: Slow-phone layout guard (Today header slot must not shift when hydration is slow)

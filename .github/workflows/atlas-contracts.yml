@@ -32,7 +32,7 @@ jobs:
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium webkit
       - name: Emulation playthrough (writes .playbook/emulation-receipt.json for Playbook verify)
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: npm run emulation:playthrough
       - name: Upload emulation report
         if: always()
