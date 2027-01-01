@@ -70,7 +70,7 @@ test("session save finalizes exercise timers before marking the session complete
   const source = readFileSync(new URL("../app/session/[id]/actions-log.ts", import.meta.url), "utf8");
   const saveAction = source.slice(source.indexOf("export async function saveSessionAction"));
   const finalizationIndex = saveAction.indexOf("finalizeRunningExerciseTimersForSession");
-  const completionIndex = saveAction.indexOf('update({ duration_seconds: durationSeconds, status: "completed" })');
+  const completionIndex = saveAction.indexOf('{ duration_seconds: durationSeconds, status: "completed" }');
 
   assert.ok(finalizationIndex >= 0);
   assert.ok(completionIndex > finalizationIndex);

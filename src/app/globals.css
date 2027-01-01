@@ -3704,3 +3704,25 @@ body:has(> [data-app-running-pill]) #app-main {
 body[data-today-day-picker-open="true"] [data-progression-updates-card="true"] {
   display: none;
 }
+
+/* Done screen check (v6 PR 10): the check draws itself once; no motion when the person asked for less. */
+@keyframes done-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+[data-done-check-path="true"] {
+  stroke-dasharray: 24;
+  animation: done-check-draw 0.4s ease-out 0.12s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-done-check-path="true"] {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

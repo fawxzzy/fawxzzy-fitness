@@ -5,8 +5,10 @@ import { ActionFeedbackToasts } from "@/components/ActionFeedbackToasts";
 import { OfflineSyncBadge } from "@/components/OfflineSyncBadge";
 import { SessionExerciseFocus, type SessionExerciseFocusItem } from "@/components/SessionExerciseFocus";
 import { SessionHeaderControls } from "@/components/SessionHeaderControls";
-import { buildSessionFinishedDetails, buildSessionFinishedFacts, SessionFinishedCard, type SessionFinishedExercise } from "@/components/session/SessionRowCards";
-import { toSessionSummarySets } from "@/components/session/sessionSummary";
+import type { SessionFinishedExercise } from "@/components/session/SessionRowCards";
+import { SessionDoneScreen } from "@/components/session/SessionDoneScreen";
+import { EMPTY_DONE_CONTEXT, applicableNextTimeRows, buildNextTimeRows, toDoneExercises, type DoneExercise, type DoneScreenContext } from "@/lib/session-done-screen";
+import type { DoneScreenActions, DoneScreenPlanUpdate } from "@/app/session/[id]/actions-done-screen";
 import Link from "next/link";
 import { useRestTimer } from "@/components/session/RestTimer";
 import { WorkoutDockBar } from "@/components/session/WorkoutDockBar";
@@ -121,6 +123,7 @@ export function SessionPageClient({
   updateSessionExerciseTimerAction,
   updateSetFeelAction,
   workingWeightActions,
+  doneScreenActions,
   initialSetFeels,
   initialSetFlags,
   disableDraftPersistence = false,
@@ -152,6 +155,8 @@ export function SessionPageClient({
   updateSetFeelAction?: UpdateSetFeelAction;
   /** New working weight (v6 PR 9): read / apply / undo / re-test. Absent = no prompt, no Change, no up-line. */
   workingWeightActions?: WorkingWeightActions;
+  /** Done screen (v6 PR 10): last time's numbers, "Update my plan with these" and its Undo. Absent = the screen shows what it holds and writes nothing. */
+  doneScreenActions?: DoneScreenActions;
   initialSetFeels?: Readonly<Record<string, SetFeel>>;
   initialSetFlags?: Readonly<Record<string, SetFlag>>;
   updateSessionExerciseTimerAction?: (payload: {
@@ -176,6 +181,14 @@ export function SessionPageClient({
   // would also put an error toast over the summary the first save just opened.
   const finishInFlightRef = useRef(false);
   const [isFinishing, setIsFinishing] = useState(false);
+  // Done screen (v6 PR 10). Finish opens it in "review" (the workout is still open); "Save workout" saves, "Back to it" returns.
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [reviewSnapshot, setReviewSnapshot] = useState<{ exercises: DoneExercise[]; durationSeconds: number } | null>(null);
+  const [doneContext, setDoneContext] = useState<DoneScreenContext>(EMPTY_DONE_CONTEXT);
+  const [doneNote, setDoneNote] = useState("");
+  const [updatePlan, setUpdatePlan] = useState(false);
+  const [planUpdate, setPlanUpdate] = useState<DoneScreenPlanUpdate | null>(null);
+  const doneContextLoadedRef = useRef(false);
   // Rest timer (DESIGN #2): local only, started by SessionExerciseFocus when a set is logged; cleared on finish.
   const restTimer = useRestTimer(sessionId, !isSessionCompleted);
   const toast = useToast();
@@ -225,16 +238,48 @@ export function SessionPageClient({
   }, [baseDurationSeconds, isSessionCompleted, performedAt]);
 
   const hasExercises = exercises.length > 0;
-  // A session opened already completed has no live list: the summary reads the server rows instead.
-  const serverSummaryExercises = useMemo<SessionFinishedExercise[]>(
-    () => exercises.map((exercise) => ({
-      loggedSetCount: exercise.loggedSetCount,
-      isSkipped: exercise.isSkipped,
-      name: exercise.name,
-      sets: toSessionSummarySets(exercise.initialSets),
-    })),
-    [exercises],
+  const weightUnit = unitLabel.toLowerCase().startsWith("kg") ? "kg" : "lbs";
+  // What the done screen shows. Review: the list frozen when Finish was tapped. Saved: that same list after a save in this
+  // visit, or (a workout opened already completed has no live list) the server rows.
+  const doneExercises = useMemo<DoneExercise[]>(
+    () => reviewSnapshot?.exercises ?? toDoneExercises(exercises, null),
+    [exercises, reviewSnapshot],
   );
+  const beginReview = () => {
+    const snapshotExercises = toDoneExercises(exercises, liveProgressRef.current);
+    setReviewSnapshot({ exercises: snapshotExercises, durationSeconds });
+    setIsReviewing(true);
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if ((!isReviewing && !isSessionCompleted) || !doneScreenActions || doneContextLoadedRef.current) {
+      return;
+    }
+    doneContextLoadedRef.current = true;
+    let cancelled = false;
+    void doneScreenActions
+      .read({ sessionId, exerciseIds: doneExercises.map((exercise) => exercise.exerciseId) })
+      .then((result) => {
+        if (!cancelled && result.ok && result.data) setDoneContext(result.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      doneContextLoadedRef.current = false;
+    };
+  }, [doneExercises, doneScreenActions, isReviewing, isSessionCompleted, sessionId]);
+  const undoPlanUpdate = planUpdate && doneScreenActions
+    ? () => {
+        void doneScreenActions.undo({ sessionId, update: planUpdate }).then((result) => {
+          if (result.ok) {
+            setPlanUpdate(null);
+            toast.success("Plan put back.");
+          } else {
+            toast.error(result.error);
+          }
+        });
+      }
+    : null;
   // The header stays on screen while an exercise is open. No menu button here: Pause (top right) returns to Today with
   // the workout still running, Finish (dock) ends it (sessionBackAction.ts). A completed workout shows Back instead.
   const floatingHeader = (
@@ -257,24 +302,20 @@ export function SessionPageClient({
     )),
     [hasExercises],
   );
-  // Finish (narrow, left of Log set in the v6 dock). Submits the hidden form in renderSessionActions.
+  // Finish (narrow, left of Log set in the v6 dock). Opens the done screen; "Save workout" there submits the form in renderSessionActions.
   const finishButton = (
     <BottomDockButton
-      type="submit"
+      type="button"
       intent="positive"
       className="!min-h-[44px]"
-      loading={isFinishing}
-      onClick={(event) => {
-        if (finishInFlightRef.current) {
-          event.preventDefault();
-          return;
-        }
-        // One tap (plain submit) when every planned set is logged; a confirm sheet only when some are unfinished.
+      onClick={() => {
+        // One tap opens the done screen when every planned set is logged; a confirm sheet only when some are unfinished.
         const check = buildSessionFinishCheck({ exercises, live: liveProgressRef.current });
         if (check.needsConfirm) {
-          event.preventDefault();
           setFinishConfirm(check);
+          return;
         }
+        beginReview();
       }}
     >
       Finish
@@ -307,6 +348,21 @@ export function SessionPageClient({
         ref={finishFormRef}
         action={async (formData) => {
           try {
+            // "Update my plan with these": apply first so the saved workout and the plan agree. A failure here is told, the save goes on.
+            if (updatePlan && doneScreenActions) {
+              const items = applicableNextTimeRows(buildNextTimeRows(doneExercises, weightUnit)).map((row) => ({
+                routineDayExerciseId: row.routineDayExerciseId as string,
+                newWeight: row.nextWeight as number,
+              }));
+              if (items.length > 0) {
+                const applied = await doneScreenActions.apply({ sessionId, items });
+                if (applied.ok && applied.data) {
+                  setPlanUpdate(applied.data);
+                } else if (!applied.ok) {
+                  toast.error(applied.error);
+                }
+              }
+            }
             const result = await saveSessionAction(formData);
             toastActionResult(toast, result, {
               success: "Workout saved.",
@@ -317,6 +373,7 @@ export function SessionPageClient({
               clearActiveSessionHint(sessionId);
               writeInstallEarnedMoment("workout-completed");
               setSelectedExerciseId(null);
+              setIsReviewing(false);
               // Stay on this screen: it turns into the post-workout summary (DESIGN #1). "Done" in the dock goes to Today.
               setIsSessionCompleted(true);
               window.scrollTo({ top: 0 });
@@ -342,8 +399,22 @@ export function SessionPageClient({
         className="w-full"
       >
         <input type="hidden" name="sessionId" value={sessionId} />
-        <input type="hidden" name="durationSeconds" value={String(durationSeconds)} />
-        {row}
+        <input type="hidden" name="durationSeconds" value={String(reviewSnapshot?.durationSeconds ?? durationSeconds)} />
+        <input type="hidden" name="note" value={doneNote} />
+        {isReviewing ? (
+          <BottomActionSplit
+            secondary={(
+              <BottomDockButton type="button" intent="info" className="!min-h-[44px]" disabled={isFinishing} onClick={() => setIsReviewing(false)} data-done-back="true">
+                Back to it
+              </BottomDockButton>
+            )}
+            primary={(
+              <BottomDockButton type="submit" intent="positive" className="!min-h-[44px]" loading={isFinishing} data-done-save="true">
+                Save workout
+              </BottomDockButton>
+            )}
+          />
+        ) : row}
       </form>
     );
 
@@ -372,11 +443,39 @@ export function SessionPageClient({
           <ActionFeedbackToasts />
 
           {isSessionCompleted ? (
-            <SessionFinishedCard
-              facts={buildSessionFinishedFacts({ exercises: liveProgressRef.current ?? exercises, durationSeconds })}
-              details={buildSessionFinishedDetails(liveProgressRef.current ?? serverSummaryExercises)}
+            <SessionDoneScreen
+              mode="saved"
+              dayName={sessionDayName}
+              durationSeconds={reviewSnapshot?.durationSeconds ?? durationSeconds}
+              unit={weightUnit}
+              exercises={doneExercises}
+              context={doneContext}
+              canUpdatePlan={false}
+              updatePlan={false}
+              onUpdatePlanChange={() => undefined}
+              note={doneNote}
+              onNoteChange={setDoneNote}
+              planUpdatedCount={planUpdate?.updatedCount ?? 0}
+              onUndoPlanUpdate={undoPlanUpdate}
             />
-          ) : hasExercises ? (
+          ) : isReviewing ? (
+            <SessionDoneScreen
+              mode="review"
+              dayName={sessionDayName}
+              durationSeconds={reviewSnapshot?.durationSeconds ?? durationSeconds}
+              unit={weightUnit}
+              exercises={doneExercises}
+              context={doneContext}
+              canUpdatePlan={Boolean(doneScreenActions)}
+              updatePlan={updatePlan}
+              onUpdatePlanChange={setUpdatePlan}
+              note={doneNote}
+              onNoteChange={setDoneNote}
+            />
+          ) : null}
+          {isSessionCompleted ? null : hasExercises ? (
+            // Stays mounted (hidden) while the done screen is open so "Back to it" loses nothing.
+            <div hidden={isReviewing} data-session-logger-host="true">
             <SessionExerciseFocus
               userId={userId}
               sessionId={sessionId}
@@ -409,9 +508,10 @@ export function SessionPageClient({
               liveProgressRef={liveProgressRef}
               onSetLogged={restTimer.start}
             />
+            </div>
           ) : null}
 
-          {isSessionCompleted ? null : emptyState}
+          {isSessionCompleted || isReviewing ? null : emptyState}
         </section>
       </ContentRail>
       {finishConfirm && !isSessionCompleted ? (
@@ -427,8 +527,7 @@ export function SessionPageClient({
           onCancel={() => setFinishConfirm(null)}
           onConfirm={() => {
             setFinishConfirm(null);
-            if (finishInFlightRef.current) return;
-            finishFormRef.current?.requestSubmit();
+            beginReview();
           }}
         />
       ) : null}

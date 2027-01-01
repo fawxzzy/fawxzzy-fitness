@@ -144,3 +144,9 @@ test('engine noise allow-list is narrow: a generic [boot.auth] error on webkit i
   assert.equal(findEngineNoise('webkit', 'pageerror', 'Fetch API cannot load http://x/auth/session-keepalive due to access control checks.', true), undefined);
   assert.ok(findEngineNoise('webkit', 'pageerror', 'Fetch API cannot load http://x/auth/session-keepalive due to access control checks.', false));
 });
+
+test('drive steps never use a bare detached wait (animated surfaces close slowly on WebKit CI: use waitGone)', () => {
+  const source = fs.readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
+  const bare = source.split(/\r?\n/).map((line, index) => ({ line, n: index + 1 })).filter(({ line }) => /state:\s*'detached'/.test(line) && !line.trim().startsWith('//'));
+  assert.deepEqual(bare.map((x) => x.n), [], 'use waitGone(page, selector, ms) instead of waitForSelector state detached');
+});

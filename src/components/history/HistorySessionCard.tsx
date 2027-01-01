@@ -7,7 +7,8 @@ import { CardChip, CardChips, CardHeader, CardMeta, CardSurface, StatGrid, type 
 import { DetailSectionBlocks, type DetailSectionListItem, type DetailSectionListSection } from "@/components/ui/DetailSectionList";
 import type { MetricDatum } from "@/components/ui/MetricItem";
 import { cn } from "@/lib/cn";
-import { formatDateShort } from "@/lib/formatting";
+import { formatDateShort, formatDurationShort } from "@/lib/formatting";
+import { buildWorkoutCardStatsLine, planPercent } from "@/lib/history-overview-v6";
 import { formatHistoryDayTitle } from "./history-session-copy";
 import { buildHistorySessionCardViewModel } from "@/lib/workout-card-view-models";
 
@@ -123,6 +124,39 @@ export function buildSessionStatusChips(session: SessionSummary): SessionStatusC
   return chips;
 }
 
+/** Compact card body (v6): exercises, sets, time and weight lifted on one line, plus a bar for how much of the plan was done. */
+function CompactStats({ session }: { session: SessionSummary }) {
+  const line = buildWorkoutCardStatsLine({
+    exerciseCount: session.exerciseCount,
+    setCount: session.setCount,
+    durationLabel: formatDurationShort(session.durationSec),
+    totalVolume: session.totalVolume,
+    volumeUnit: session.volumeUnit,
+  });
+  const percent = planPercent(session.completionRate);
+  if (!line && percent === null) return null;
+  return (
+    <div data-history-compact-stats="true" className="grid gap-1.5 px-4 pb-3">
+      {line ? <p className="m-0 text-sm text-muted">{line}</p> : null}
+      {percent !== null ? (
+        <div className="flex items-center gap-2">
+          <div
+            role="progressbar"
+            aria-label="How much of the plan was done"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-[rgb(var(--surface-3-rgb)/0.6)]"
+          >
+            <div className="h-full rounded-full bg-[rgb(var(--accent))]" style={{ width: `${percent}%` }} />
+          </div>
+          <span className="text-xs text-muted">{percent}% of the plan</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type HistorySessionCardProps = {
   session: SessionSummary;
   previousSession?: SessionSummary | null;
@@ -187,7 +221,9 @@ export function HistorySessionCard({
       <StatGrid items={toHistoryStatItems(resolvedMetrics)} />
       {resolvedSections.length > 0 ? <div className="grid gap-3"><DetailSectionBlocks sections={resolvedSections} /></div> : null}
     </div>
-  ) : null;
+  ) : (
+    <CompactStats session={session} />
+  );
 
   return (
     <CardSurface

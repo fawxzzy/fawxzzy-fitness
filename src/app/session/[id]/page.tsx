@@ -52,6 +52,7 @@ import {
   retestWorkingWeightAction,
   undoNewWorkingWeightAction,
 } from "./actions-working-weight";
+import { applyNextTimeAction, readDoneScreenContextAction, undoNextTimeAction } from "./actions-done-screen";
 
 function buildSessionExerciseTarget(exercise: {
   measurement_type?: "reps" | "time" | "distance" | "time_distance" | "none" | null;
@@ -651,6 +652,7 @@ export default async function SessionPage(props: PageProps) {
             undo: undoNewWorkingWeightAction,
             retest: retestWorkingWeightAction,
           }}
+          doneScreenActions={{ read: readDoneScreenContextAction, apply: applyNextTimeAction, undo: undoNextTimeAction }}
           initialSetFeels={savedSetFeel?.feels}
           initialSetFlags={savedSetFeel?.flags}
         />

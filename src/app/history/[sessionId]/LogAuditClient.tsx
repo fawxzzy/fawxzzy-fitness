@@ -934,6 +934,7 @@ export function LogAuditClient({
   backHref,
   initialExpandedExerciseId = null,
   repeatWorkout,
+  setFeels,
 }: {
   logId: string;
   initialDayName: string;
@@ -946,6 +947,8 @@ export function LogAuditClient({
   backHref: string;
   initialExpandedExerciseId?: string | null;
   repeatWorkout?: RepeatWorkoutAvailability;
+  /** How each set felt, by set id. */
+  setFeels?: Record<string, "easy" | "good" | "hard">;
 }) {
   const surfacePolicy = resolveWorkoutCardSurfacePolicy("history-detail", "compact");
   const router = useRouter();
@@ -1588,7 +1591,16 @@ export function LogAuditClient({
                               });
                               const setAction = isEditing
                                 ? <div className="flex h-full items-center justify-end"><ChevronRightIcon className="h-4 w-4 text-[rgb(var(--text-muted)/0.84)]" /></div>
-                                : renderMetaTags(setTagItems);
+                                : (
+                                  <>
+                                    {setFeels?.[set.id] ? (
+                                      <span data-history-set-feel={setFeels[set.id]} className="text-xs font-semibold text-muted">
+                                        Felt {setFeels[set.id]}
+                                      </span>
+                                    ) : null}
+                                    {renderMetaTags(setTagItems)}
+                                  </>
+                                );
                               const rowNode = (
                                 <LoggedSetSummaryRow
                                   label={setLabel}

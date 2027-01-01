@@ -182,14 +182,29 @@ test("Session: opening a workout that already has logged sets does not start a r
   assert.equal(document.querySelector("[data-rest-timer]"), null);
 });
 
-test("Session: Finish with every planned set logged submits once and shows no confirm sheet", async () => {
+// v6 PR 10: Finish opens the done screen (the workout is still open); Save workout is what saves.
+test("Session: Finish with every planned set logged opens the done screen with no confirm sheet; Save workout submits once", async () => {
   const { container } = renderSession({
     exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 1, targetSetsMax: 1, loggedSetCount: 1, initialSets: [{ id: "set-0", session_exercise_id: "a", user_id: "u1", set_index: 0, weight: 225, reps: 5, is_warmup: false, notes: null, duration_seconds: null, distance: null, distance_unit: null, calories: null, rpe: null, weight_unit: "lbs" }] })],
   });
   const submits = countSubmits(container);
   fireEvent.click(screen.getByRole("button", { name: "Finish" }));
   assert.equal(screen.queryByRole("dialog"), null);
+  assert.equal(submits.count, 0, "Finish alone saves nothing");
+  assert.ok(document.querySelector('[data-session-done-screen="review"]'), "the done screen is open");
+  fireEvent.click(screen.getByRole("button", { name: "Save workout" }));
   assert.equal(submits.count, 1);
+});
+
+test("Session: Back to it leaves the done screen and keeps the logger", async () => {
+  renderSession({
+    exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 1, targetSetsMax: 1, loggedSetCount: 1, initialSets: [{ id: "set-0", session_exercise_id: "a", user_id: "u1", set_index: 0, weight: 225, reps: 5, is_warmup: false, notes: null, duration_seconds: null, distance: null, distance_unit: null, calories: null, rpe: null, weight_unit: "lbs" }] })],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+  assert.ok(document.querySelector('[data-session-done-screen="review"]'));
+  fireEvent.click(screen.getByRole("button", { name: "Back to it" }));
+  assert.equal(document.querySelector('[data-session-done-screen="review"]'), null);
+  assert.ok(screen.getByRole("button", { name: "Finish" }), "the workout is still open");
 });
 
 test("Session: confirming the Finish sheet submits the workout once; Keep going submits nothing", async () => {
@@ -203,6 +218,9 @@ test("Session: confirming the Finish sheet submits the workout once; Keep going 
 
   fireEvent.click(screen.getByRole("button", { name: "Finish" }));
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Finish" }));
+  await waitFor(() => assert.ok(document.querySelector('[data-session-done-screen="review"]')));
+  assert.equal(submits.count, 0, "confirming only opens the done screen");
+  fireEvent.click(screen.getByRole("button", { name: "Save workout" }));
   await waitFor(() => assert.equal(submits.count, 1));
   assert.equal(screen.queryByRole("dialog"), null, "the sheet closes once the workout is submitted");
 });
@@ -223,11 +241,12 @@ test("Session: a double tap on Finish saves once, shows a busy button, then the 
   const form = container.querySelector("form") as HTMLFormElement;
   assert.ok(form, "the Finish form exists");
   fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save workout" }));
   await waitFor(() => assert.equal(calls, 1));
   form.requestSubmit();
   form.requestSubmit();
   assert.equal(calls, 1, "a second submit while the first is saving is ignored");
-  await waitFor(() => assert.equal(screen.getByRole("button", { name: /Finish/ }).getAttribute("aria-busy"), "true"));
+  await waitFor(() => assert.equal(screen.getByRole("button", { name: /Save workout/ }).getAttribute("aria-busy"), "true"));
   release({ ok: true });
   await waitFor(() => assert.ok(screen.queryByRole("button", { name: "Done" })));
   assert.equal(calls, 1);
@@ -235,7 +254,7 @@ test("Session: a double tap on Finish saves once, shows a busy button, then the 
 });
 
 // DESIGN #1 (2026-11-26): a saved workout stays on a summary with Done (back to Today) and View in History.
-test("Session: a saved workout shows the summary with volume, top set, Done and View in History", () => {
+test("Session: a saved workout shows the done screen with its numbers, Done and View in History", () => {
   const set = { session_exercise_id: "a", user_id: "u1", is_warmup: false, notes: null, duration_seconds: null, distance: null, distance_unit: null, calories: null, rpe: null, weight_unit: "lbs" as const };
   renderSession({
     initialIsSessionCompleted: true,
@@ -245,12 +264,13 @@ test("Session: a saved workout shows the summary with volume, top set, Done and 
       exercise({ id: "b", name: "Dips", isSkipped: true }),
     ],
   });
-  const card = screen.getByRole("status");
+  const card = document.querySelector('[data-session-done-screen="saved"]') as HTMLElement;
+  assert.ok(card, "the done screen shows in saved mode");
   assert.ok(within(card).getByText("Workout saved"));
-  assert.ok(within(card).getByText("45m"));
-  assert.ok(within(card).getByText("2,025 lbs lifted"));
-  assert.ok(within(card).getByText("225 lbs x 5 · Zed Press"));
-  assert.ok(within(card).getByText("Skipped"));
+  assert.ok(within(card).getByText("45 min"));
+  assert.ok(within(card).getByText("2,025"));
+  assert.ok(within(card).getByText("lb lifted"));
+  assert.ok(within(card).getByText("2"));
   assert.ok(screen.getByRole("button", { name: "Done" }));
   assert.equal(screen.getByRole("link", { name: "View in History" }).getAttribute("href"), "/history/s1?returnTab=sessions");
   assert.equal(screen.queryByRole("button", { name: "Finish" }), null);

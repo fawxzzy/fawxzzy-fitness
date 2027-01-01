@@ -23,6 +23,8 @@
  * Undoes it, opens the More sheet and swipes to the next exercise, all against the fixture's mocked actions.
  * 'workout-v6-weight' (FF-V6-9) opens More > New working weight, raises the weight, opens the rules sheet, taps Re-test, saves and Undoes, then logs
  * a set 15% over the plan and answers the "Make X your new working weight?" prompt with Just for today.
+ * 'done-screen' (FF-V6-10) checks the four numbers, the muscle map, Next time, flips "Update my plan with these" and types a note;
+ * 'history-v6' checks the two numbers, the front and back heat map with its legend, eight weekly bars, the compared-with-last-week line and the compact card's bar.
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
  * 'today-week-tap' taps another day in the week strip and checks it is selected (then puts it back); 'today-skip-undo' and
@@ -64,6 +66,9 @@ export const SCENARIO_PLAN = [
   { id: 'dev:today-v6-missed', route: '/dev/today-v6?state=missed', assertions: [{ kind: 'selector', value: '[data-today-missed-card]' }], drive: ['today-skip-undo', 'today-shift-undo'] },
   { id: 'dev:today-v6-resume', route: '/dev/today-v6?state=resume', assertions: [{ kind: 'selector', value: '[data-today-day-block]' }], drive: [] },
   { id: 'dev:today-v6-rest', route: '/dev/today-v6?state=rest', assertions: [{ kind: 'selector', value: '[data-today-rest-card]' }], drive: [] },
+  { id: 'dev:done-review', route: '/dev/done-history-v6?screen=done', assertions: [{ kind: 'selector', value: '[data-done-headline]' }, { kind: 'selector', value: '[data-done-numbers]' }], drive: ['done-screen'] },
+  { id: 'dev:done-saved', route: '/dev/done-history-v6?screen=done&mode=saved', assertions: [{ kind: 'selector', value: '[data-done-headline]' }], drive: [] },
+  { id: 'dev:history-v6', route: '/dev/done-history-v6?screen=history', assertions: [{ kind: 'selector', value: '[data-history-overview="v6"]' }, { kind: 'selector', value: '[data-history-compact-stats]' }], drive: ['history-v6'] },
   { id: 'dev:today-v6-first-time', route: '/dev/today-v6?state=first-time', assertions: [{ kind: 'selector', value: '[data-today-first-time-tip]' }], drive: ['today-tip-dismiss'] }
 ];
 

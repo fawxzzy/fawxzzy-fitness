@@ -69,19 +69,22 @@ test("session completion immediately retires all live workout controls", async (
     /isSessionCompleted \? \([\s\S]{0,200}<BottomActionSplit[\s\S]{0,300}View in History[\s\S]{0,300}<BottomDockButton\s+type="button"\s+intent="positive"\s+className="!min-h-\[44px\]"\s+onClick=\{navigateReturn\}\s+data-session-summary-done="true"\s*>\s*Done\s*<\/BottomDockButton>/,
   );
   assert.match(source, /Workout saved/);
-  assert.match(source, /isSessionCompleted \? null : emptyState/);
+  assert.match(source, /isSessionCompleted \|\| isReviewing \? null : emptyState/);
   assert.match(sessionPageSource, /initialIsSessionCompleted=\{sessionRow\.status === "completed"\}/);
 });
 
 test("active session keeps elapsed duration persisted without rendering it in the bottom dock", async () => {
   const source = await readFile(new URL("../../../components/SessionPageClient.tsx", import.meta.url), "utf8");
 
-  assert.match(source, /<input type="hidden" name="durationSeconds" value=\{String\(durationSeconds\)\} \/>/);
+  assert.match(source, /<input type="hidden" name="durationSeconds" value=\{String\(reviewSnapshot\?\.durationSeconds \?\? durationSeconds\)\} \/>/);
   assert.match(source, /<WorkoutDockBar[\s\S]{0,400}fallbackSecondary=\{quickAddAction\}/);
-  assert.match(source, /<BottomDockButton\s+type="submit"\s+intent="positive"[\s\S]*?>\s*Finish\s*<\/BottomDockButton>/);
+  assert.match(source, /<BottomDockButton\s+type="button"\s+intent="positive"[\s\S]*?>\s*Finish\s*<\/BottomDockButton>/);
+  // v6 PR 10: Finish opens the done screen; Save workout (the submit) saves, Back to it returns.
+  assert.match(source, /<BottomDockButton type="submit" intent="positive"[^>]*data-done-save="true">\s*Save workout\s*<\/BottomDockButton>/);
+  assert.match(source, /data-done-back="true">\s*Back to it\s*<\/BottomDockButton>/);
   // Finish stays a plain submit (one tap); the confirm sheet only intercepts it while planned sets are unfinished.
   assert.match(source, /buildSessionFinishCheck\(/);
-  assert.match(source, /event\.preventDefault\(\);\s*setFinishConfirm\(check\)/);
+  assert.match(source, /setFinishConfirm\(check\);\s*return;/);
   assert.doesNotMatch(source, /currentSessionDurationPill/);
   assert.doesNotMatch(source, /formatDurationClock/);
 });
