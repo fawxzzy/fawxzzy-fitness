@@ -1,6 +1,7 @@
 import { CURATED_ONBOARDING_DRAFT_VERSION, CURATED_ONBOARDING_STORAGE_PREFIX } from "./constants.ts";
 import { createCuratedOnboardingState } from "./fixtures.ts";
 import { validateCuratedOnboardingState } from "./schema.ts";
+import { usedCuratedShortPath } from "./selectors.ts";
 import type { CuratedOnboardingDraft, CuratedOnboardingGateState, CuratedOnboardingState } from "./types.ts";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -173,6 +174,15 @@ export function saveCuratedOnboardingState(userId: string, state: CuratedOnboard
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the short question path was used (Settings shows "Answer the rest of the questions" only then).
+ * Depth lives in the existing curated-onboarding state record, so there is no migration and no new storage key.
+ */
+export function loadCuratedShortPathUsed(userId: string, storage?: StorageLike) {
+  const state = loadCuratedOnboardingState(userId, storage);
+  return state ? usedCuratedShortPath(state) : false;
 }
 
 export function loadCuratedOnboardingDraft(userId: string, storage?: StorageLike) {

@@ -1,5 +1,6 @@
 import { CURATED_STEP_ORDER } from "./constants.ts";
 import type {
+  CuratedFlowState,
   CuratedGenerationStatus,
   CuratedOnboardingData,
   CuratedOnboardingState,
@@ -14,6 +15,7 @@ export type CuratedOnboardingAction =
   | { type: "go-next"; at: string }
   | { type: "go-back"; at: string }
   | { type: "go-to-step"; stepId: CuratedStepId; at: string }
+  | { type: "flow-go"; flow: CuratedFlowState | null; stepId: CuratedStepId; at: string }
   | { type: "complete-intake"; at: string }
   | { type: "generation-requested" }
   | { type: "reopen-intake"; at: string }
@@ -77,6 +79,21 @@ export function curatedOnboardingReducer(state: CuratedOnboardingState, action: 
         stepId: action.stepId,
         updatedAt: action.at,
       },
+    };
+  }
+
+  if (action.type === "flow-go") {
+    // One question per screen: move the flow pointer and keep draft.stepId on the question's section, so
+    // progress checks and the server-side draft still see a normal step id. `null` returns to the start screen.
+    const { flow: _previousFlow, ...rest } = state;
+    return {
+      ...rest,
+      draft: {
+        ...state.draft,
+        stepId: action.stepId,
+        updatedAt: action.at,
+      },
+      ...(action.flow ? { flow: action.flow } : {}),
     };
   }
 
