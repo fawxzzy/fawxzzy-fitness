@@ -34,6 +34,7 @@ import { WorkoutSetList } from "@/components/session/WorkoutSetList";
 import { buildSetListRows, formatRepsWeightTarget } from "@/components/session/setListRows";
 import { createDeferredCommitQueue } from "@/components/session/deferredCommit";
 import { useWorkoutSetFeel } from "@/components/session/workoutSetFeelContext";
+import { useWorkoutDock } from "@/components/session/workoutDock";
 import { tapFeedbackClass } from "@/components/ui/interactionClasses";
 import { formatDurationClock } from "@/lib/duration";
 import { getLiveSetInputOrder, type LiveSetMetricFlags } from "@/lib/live-set-input-order";
@@ -1493,21 +1494,54 @@ export function SetLoggerCard({
   }, [applyHintValues, lastTimeValues]);
   // Logger actions (wave 2, SIMPLIFY #4): the card's More menu and the one big Log set. Log all lives only on the closed
   // card bar. Inside the logger box, padded; every control is a 44px+ target.
+  // Dock hosting (v6 PR 8): when the screen has a dock, "Log set N" lives there beside Finish, with the values it will
+  // save on a second line. The card registers its current action; without a dock it draws the button itself, as before.
+  const dock = useWorkoutDock();
+  const registerDockLogAction = dock.registerLogAction;
+  const dockHosted = dock.hasHost;
+  const handleLogSetRef = useRef(handleLogSet);
+  handleLogSetRef.current = handleLogSet;
+  const dockSetNumber = animatedSets.filter((item) => !item.is_warmup && !pendingDeleteIds.includes(item.stableId)).length + 1;
+  const dockPrefix = liveLogButtonPrefix === "Log" ? `Log set ${dockSetNumber}` : liveLogButtonPrefix;
+  const dockRepsWeight = usesBigSteppers(liveMeasurementMetrics) && reps.trim() && weight.trim()
+    ? formatRepsWeightTarget({ repsMax: Number(reps), weightMax: Number(weight), weightUnit: selectedWeightUnit }, unitLabel)
+    : null;
+  const dockSummaryKey = (dockRepsWeight ? [dockRepsWeight] : liveSummaryItems).join("\u0001");
+  useEffect(() => {
+    if (!dockHosted) {
+      return;
+    }
+    registerDockLogAction(sessionExerciseId, {
+      prefix: dockPrefix,
+      summaryItems: dockSummaryKey ? dockSummaryKey.split("\u0001") : [],
+      inactive: isSaveDisabled,
+      onPress: () => { void handleLogSetRef.current(); },
+    });
+  }, [dockHosted, dockPrefix, dockSummaryKey, isSaveDisabled, registerDockLogAction, sessionExerciseId]);
+  useEffect(() => {
+    if (!dockHosted) {
+      return;
+    }
+    return () => registerDockLogAction(sessionExerciseId, null);
+  }, [dockHosted, registerDockLogAction, sessionExerciseId]);
+
   const attachedLoggerActionStrip = useMemo(
     () => (
       <div data-logger-actions="true" className="flex items-center gap-2 px-3 pb-3 pt-2">
         {loggerLeadingAction}
-        <div className="min-w-0 flex-1">
-          <LoggerPrimaryLogButton
-            prefix={liveLogButtonPrefix}
-            summaryItems={liveSummaryItems}
-            inactive={isSaveDisabled}
-            onPress={() => { void handleLogSet(); }}
-          />
-        </div>
+        {dockHosted ? null : (
+          <div className="min-w-0 flex-1">
+            <LoggerPrimaryLogButton
+              prefix={liveLogButtonPrefix}
+              summaryItems={liveSummaryItems}
+              inactive={isSaveDisabled}
+              onPress={() => { void handleLogSet(); }}
+            />
+          </div>
+        )}
       </div>
     ),
-    [handleLogSet, isSaveDisabled, liveLogButtonPrefix, liveSummaryItems, loggerLeadingAction],
+    [dockHosted, handleLogSet, isSaveDisabled, liveLogButtonPrefix, liveSummaryItems, loggerLeadingAction],
   );
   // Keeps whichever measurement input (target/weight, reps, duration, etc.)
   // the user is actively editing visible once the mobile on-screen keyboard
