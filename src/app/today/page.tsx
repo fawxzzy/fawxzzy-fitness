@@ -517,7 +517,7 @@ export default async function TodayPage(
         const routineTimeZone = activeRoutine.timezone || profile.timezone;
         const weekDates = getWeekLookupDates(todayReferenceDate);
         const weekMonday = getWeekStartDate(todayReferenceDate);
-        const [doneSessionsResult, finishedCountResult, cookieStore] = await Promise.all([
+        const [doneSessionsResult, finishedCountResult] = await Promise.all([
           supabase
             .from("sessions")
             .select("performed_at")
@@ -531,8 +531,8 @@ export default async function TodayPage(
             .select("id", { count: "exact", head: true })
             .eq("user_id", user.id)
             .eq("status", "completed"),
-          cookies(),
         ]);
+        const cookieStore = await cookies();
         if (doneSessionsResult.error) {
           throw doneSessionsResult.error;
         }
