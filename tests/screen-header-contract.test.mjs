@@ -114,6 +114,9 @@ const toPosix = (path) => path.split(sep).join("/");
 const RAW_H1_ALLOWED = new Map([
   ["src/components/ui/app/ScreenHeader.tsx", "the one header"],
   ["src/components/auth/AuthShell.tsx", "auth screens own their title (Auth Surface v2, section 15.1)"],
+  ["src/features/curated-onboarding/components/StartScreen.tsx", "v6 setup screens are full-bleed with a big display title; ScreenHeader is the fixed in-app header"],
+  ["src/features/curated-onboarding/components/QuestionFlow.tsx", "v6 setup question title (focus target on every step)"],
+  ["src/features/curated-onboarding/components/CheckpointScreen.tsx", "v6 setup checkpoint title"],
 ]);
 const RAW_H1_ALLOWED_DIRS = [
   ["src/app/dev/", "internal fixture and gallery pages"],

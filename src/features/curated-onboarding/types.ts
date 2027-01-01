@@ -90,10 +90,25 @@ export interface CuratedOnboardingLifecycleState {
   completedAt: string | null;
 }
 
+/** How many questions the person chose to answer: the short path (core) or everything (full). */
+export type CuratedFlowDepth = "core" | "full";
+
+/**
+ * Where the one-question-per-screen flow is. Absent until the person presses Start on the start screen.
+ * `questionId: null` means the checkpoint / "Check your answers" screen (draft.stepId is `review`).
+ */
+export interface CuratedFlowState {
+  depth: CuratedFlowDepth;
+  questionId: string | null;
+  /** The "Pounds or kilos?" answer. Kept here because the questionnaire has no units question (Settings > Units writes the profile). */
+  weightUnit?: "lb" | "kg";
+}
+
 export interface CuratedOnboardingState {
   draft: CuratedOnboardingDraft;
   lifecycle: CuratedOnboardingLifecycleState;
   message: string | null;
+  flow?: CuratedFlowState;
 }
 
 export interface CuratedOnboardingGateState {

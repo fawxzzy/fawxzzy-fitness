@@ -17,6 +17,7 @@ const PUBLIC_AUTHLESS_PATH_PREFIXES = [
   "/reset-password",
   "/signup",
   "/terms",
+  "/welcome",
 ];
 const PUBLIC_AUTHLESS_PATHS = new Set([
   "/api/app-version",

@@ -13,6 +13,7 @@ import {
 } from "./constants.ts";
 import { CURATED_QUESTION_IDS, deriveCuratedEngineData } from "./questionnaire.ts";
 import type {
+  CuratedFlowState,
   CuratedGenerationStatus,
   CuratedIntakeStatus,
   CuratedOnboardingData,
@@ -240,6 +241,18 @@ function migrateVersionTwoState(record: Record<string, unknown>, legacyCompleted
   };
 }
 
+function validateCuratedFlowState(value: unknown): CuratedFlowState | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  if (record.depth !== "core" && record.depth !== "full") return null;
+  // Flow question ids are owned by flow.ts (it ignores ids it does not know), so only the shape is checked here.
+  const questionId = typeof record.questionId === "string" && record.questionId.length > 0 && record.questionId.length <= 40
+    ? record.questionId
+    : null;
+  const weightUnit = record.weightUnit === "lb" || record.weightUnit === "kg" ? record.weightUnit : undefined;
+  return weightUnit ? { depth: record.depth, questionId, weightUnit } : { depth: record.depth, questionId };
+}
+
 export function validateCuratedOnboardingState(value: unknown, options?: { legacyCompletedAt?: string | null }): CuratedOnboardingState | null {
   const record = asRecord(value);
 
@@ -255,10 +268,13 @@ export function validateCuratedOnboardingState(value: unknown, options?: { legac
       return null;
     }
 
+    const flow = validateCuratedFlowState(record.flow);
+
     return {
       draft: draftRecord,
       lifecycle: lifecycleRecord,
       message: typeof record.message === "string" ? record.message : null,
+      ...(flow ? { flow } : {}),
     };
   }
 

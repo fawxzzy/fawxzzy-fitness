@@ -40,6 +40,7 @@ test("iOS in-app browsers redirect protected app routes but leave account and au
     "/reset-password",
     "/privacy",
     "/terms",
+    "/welcome",
     "/auth/session-handoff",
     "/auth/session-sync",
   ]) {
