@@ -13,6 +13,7 @@ import {
   FLOW_SYMPTOM_NOTICE,
   FLOW_WEEK_DAYS,
   FLOW_WEEK_DAY_LABELS,
+  applyFlowSafetyAcknowledgment,
   flowDayHint,
   flowSpreadDays,
   isFlowQuestionAnswered,
@@ -346,6 +347,11 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
     };
   }, [question.id]);
 
+  // A new screen starts at its heading, so keyboard and screen-reader users land on the question, not on a removed button.
+  useEffect(() => {
+    document.getElementById("flow-question-title")?.focus({ preventScroll: true });
+  }, [question.id]);
+
   const advanceSoon = () => {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     advanceTimer.current = setTimeout(() => {
@@ -442,7 +448,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
             role="checkbox"
             aria-checked={acknowledged}
             data-flow-safety-ack="true"
-            onClick={() => onWrite({ responses: { ...ctx.responses, safetyAcknowledgment: acknowledged ? (undefined as never) : true }, weightUnit: ctx.weightUnit })}
+            onClick={() => onWrite(applyFlowSafetyAcknowledgment(ctx, !acknowledged))}
             className="mt-4 flex min-h-[56px] w-full items-start gap-3 rounded-2xl bg-[rgb(var(--ds-s1-rgb))] px-4 py-3 text-left"
           >
             <span

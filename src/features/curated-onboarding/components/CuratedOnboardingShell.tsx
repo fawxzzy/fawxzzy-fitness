@@ -28,6 +28,7 @@ import {
 } from "../analytics.ts";
 import { CURATED_FORM_STEP_ORDER } from "../constants.ts";
 import { createCuratedOnboardingState } from "../fixtures.ts";
+import { getFlowQuestionStepId, getVisibleFlowQuestions } from "../flow.ts";
 import {
   deriveCuratedEngineData,
   getCuratedIntakeSection,
@@ -42,6 +43,7 @@ import {
   getCuratedProgressValue,
   getCuratedStepIndex,
   hasCuratedOnboardingProgress,
+  isCuratedOnboardingReadyForHandoff,
 } from "../selectors.ts";
 import {
   loadCuratedOnboardingState,
@@ -74,6 +76,7 @@ import { CuratedOnboardingProgress } from "./CuratedOnboardingProgress";
 import { QuestionnaireStep } from "./QuestionnaireStep";
 import { ReviewStep } from "./ReviewStep";
 import { GenerationHandoffStep } from "./GenerationHandoffStep";
+import { FlowScreens } from "./FlowScreens";
 import { writeRoutineDraftSession } from "@/lib/routine-draft-session";
 
 type CuratedOnboardingShellProps = {
@@ -82,6 +85,10 @@ type CuratedOnboardingShellProps = {
   userName: string;
   requestedDraftId?: string | null;
   previewOnly?: boolean;
+  /** "Look around with sample data first" on the start screen. Null/absent hides the link (the app has no sample-data mode yet). */
+  sampleHref?: string | null;
+  /** From Settings "Answer the rest of the questions": reopen a finished short path on the first optional question. */
+  openOptional?: boolean;
   /**
    * Dev QA only (needs `previewOnly`): open straight on the generation hand-off page with a fixed outcome, so the
    * ready, blocked, failed and create-notice screens can be captured without the server actions.
@@ -134,6 +141,8 @@ export function CuratedOnboardingShell({
   userName,
   requestedDraftId,
   previewOnly = false,
+  sampleHref = null,
+  openOptional = false,
   previewHandoff,
 }: CuratedOnboardingShellProps) {
   const previewHandoffRef = useRef(previewOnly ? previewHandoff : undefined);
@@ -189,7 +198,22 @@ export function CuratedOnboardingShell({
     const savedState = loadCuratedOnboardingState(userId);
 
     if (savedState) {
-      dispatch({ type: "hydrate", state: withCuratedIdentity(savedState, userEmail, userName) });
+      const hydrated = withCuratedIdentity(savedState, userEmail, userName);
+      dispatch({ type: "hydrate", state: hydrated });
+      if (openOptional && isCuratedOnboardingReadyForHandoff(hydrated.draft.data)) {
+        // Settings > "Answer the rest of the questions": open the first optional question, even after a plan was built.
+        const first = getVisibleFlowQuestions({ responses: hydrated.draft.data.intakeResponses, weightUnit: hydrated.flow?.weightUnit ?? null }, "optional")[0];
+        if (first) {
+          const at = nowIso();
+          if (hydrated.lifecycle.intakeStatus === "completed") dispatch({ type: "reopen-intake", at });
+          dispatch({
+            type: "flow-go",
+            flow: { depth: "full", questionId: first.id, ...(hydrated.flow?.weightUnit ? { weightUnit: hydrated.flow.weightUnit } : {}) },
+            stepId: getFlowQuestionStepId(first),
+            at,
+          });
+        }
+      }
       const shouldResume = savedState.lifecycle.intakeStatus === "draft";
 
       setDidResumeDraft(shouldResume);
@@ -204,7 +228,7 @@ export function CuratedOnboardingShell({
     }
 
     setHasHydrated(true);
-  }, [userEmail, userId, userName]);
+  }, [openOptional, userEmail, userId, userName]);
 
   useEffect(() => {
     if (!hasHydrated || journeyTrackedRef.current || state.lifecycle.intakeStatus !== "draft") {
@@ -520,6 +544,35 @@ export function CuratedOnboardingShell({
   }
 
   const isGenerationStep = state.draft.stepId === "generation-handoff";
+
+  // Everything before the hand-off is the v6 flow: start screen, one question per screen, checkpoint. The hand-off
+  // page below is unchanged. (The older single-page step JSX further down is now unreachable; remove it in the
+  // follow-up once the building/reveal PR has merged, so the two PRs do not collide in this file.)
+  if (!isGenerationStep) {
+    return (
+      <>
+        <FlowScreens
+          state={state}
+          dispatch={dispatch}
+          stateRef={latestStateRef}
+          previewOnly={previewOnly}
+          sampleHref={sampleHref}
+          onBuild={() => dispatch({ type: "complete-intake", at: nowIso() })}
+          onStartOver={() => setConfirmStartOver(true)}
+        />
+        <ConfirmDestructiveModal
+          open={confirmStartOver}
+          title="Start over"
+          objectName="Routine setup"
+          consequenceText="This clears every answer saved on this device and returns to the first page."
+          confirmLabel="Start over"
+          onCancel={() => setConfirmStartOver(false)}
+          onConfirm={handleReset}
+        />
+      </>
+    );
+  }
+
   const generationIsLoading = isGenerationStep
     && !previewOnly
     && !failure
