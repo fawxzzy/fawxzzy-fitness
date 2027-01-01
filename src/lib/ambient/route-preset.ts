@@ -24,6 +24,7 @@ export function resolveAmbientPresetForPathname(pathname: string | null): Ambien
 
   if (
     pathname.startsWith("/install")
+    || pathname.startsWith("/welcome")
     || pathname.startsWith("/login")
     || pathname.startsWith("/signup")
     || pathname.startsWith("/forgot-password")

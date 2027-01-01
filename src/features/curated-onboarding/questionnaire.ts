@@ -760,9 +760,35 @@ function splitTextList(value: string) {
     .filter(Boolean);
 }
 
+/**
+ * The one goal the start flow asks for, as the words stored in `primaryGoal` (the free-text "ONE main goal" answer).
+ * Keys are the `mainGoals` option values; the flow writes the value into `mainGoals` and this label into `primaryGoal`.
+ */
+export const CURATED_GOAL_CHOICE_LABELS: Readonly<Record<string, string>> = {
+  "build-muscle": "Build muscle",
+  "get-stronger": "Get stronger",
+  "lose-fat": "Lose fat",
+  "get-leaner": "Get leaner, see my abs",
+  "gain-weight": "Gain weight",
+  athleticism: "Be more athletic",
+  "gym-confidence": "Feel confident in the gym",
+  consistency: "Build a routine I stick to",
+};
+
+const GOAL_CHOICE_TRAINING_GOAL: Readonly<Record<string, TrainingGoal>> = {
+  "build-muscle": "build-muscle",
+  "gain-weight": "build-muscle",
+  "get-stronger": "get-stronger",
+  "lose-fat": "get-leaner",
+  "get-leaner": "get-leaner",
+};
+
 function deriveTrainingGoal(responses: CuratedIntakeResponses): TrainingGoal {
   const goals = getArrayResponse(responses, "mainGoals");
   const primary = getStringResponse(responses, "primaryGoal").toLowerCase();
+  // The single goal picked in the start flow decides first, so extra "anything else" goals cannot outrank it.
+  const picked = Object.entries(CURATED_GOAL_CHOICE_LABELS).find(([, label]) => label.toLowerCase() === primary.trim());
+  if (picked) return GOAL_CHOICE_TRAINING_GOAL[picked[0]] ?? "general-fitness";
   if (goals.includes("get-stronger") || primary.includes("strong")) return "get-stronger";
   if (goals.includes("build-muscle") || goals.includes("gain-weight") || primary.includes("muscle") || primary.includes("mass")) return "build-muscle";
   if (goals.includes("lose-fat") || goals.includes("get-leaner") || primary.includes("lean") || primary.includes("fat")) return "get-leaner";

@@ -50,5 +50,6 @@ export function createCuratedOnboardingState(overrides: Partial<CuratedOnboardin
     },
     message: null,
     ...(overrides.message ? { message: overrides.message } : {}),
+    ...(overrides.flow ? { flow: { ...overrides.flow } } : {}),
   };
 }

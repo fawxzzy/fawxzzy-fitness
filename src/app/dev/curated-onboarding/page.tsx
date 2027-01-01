@@ -9,12 +9,20 @@ import {
 } from "@/features/curated-onboarding/copy";
 import {
   CuratedOnboardingShell,
+  type CuratedPreviewFlow,
   type CuratedPreviewHandoff,
 } from "@/features/curated-onboarding/components/CuratedOnboardingShell";
 import { generateCuratedWorkoutPlan, listCuratedWeeklyLayouts, type CuratedWeeklyLayout, type CuratedWorkoutPlan } from "@/features/curated-onboarding/engine";
 import { createCuratedParityFixture, deriveCuratedEngineData } from "@/features/curated-onboarding/questionnaire";
 import { applyCuratedLayoutChoice } from "@/features/curated-onboarding/reveal";
 import type { CuratedIntakeResponses, CuratedOnboardingData } from "@/features/curated-onboarding/types";
+import {
+  applyFlowAnswer,
+  applyFlowSafetyAcknowledgment,
+  getFlowQuestion,
+  type FlowAnswer,
+  type FlowContext,
+} from "@/features/curated-onboarding/flow";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -72,10 +80,53 @@ const PREVIEW_HANDOFFS: Record<string, CuratedPreviewHandoff> = {
   disabled: { status: "failed", plan: null, failure: { code: "feature-disabled", message: CURATED_DISABLED_MESSAGE }, notice: null },
 };
 
+// `?screen=` opens the setup on a chosen screen with chosen answers (QA fixture; nothing is saved or generated):
+// `start`, `checkpoint` (short path, everything answered), `checkpoint-full`, or `q:<id>` for any question.
+// The answers a finished short path holds, built with the real flow model so the fixture cannot drift from it.
+const CORE_SAMPLE_ANSWERS: Array<[string, FlowAnswer]> = [
+  ["goal", "build-muscle"],
+  ["units", "lb"],
+  ["under18", "no"],
+  ["exp", "1-2-years"],
+  ["days", "4"],
+  ["len", "45-60"],
+  ["where", ["planet-fitness"]],
+  ["pain", "no"],
+  ["symptoms", ["none"]],
+];
+
+/** `unanswered` leaves that one screen blank (so its capture shows the empty state); `pain` opens the joints screen. */
+function coreSampleResponses(options: { unanswered?: string; pain?: boolean } = {}) {
+  let ctx: FlowContext = { responses: {}, weightUnit: null };
+  for (const [id, rawValue] of CORE_SAMPLE_ANSWERS) {
+    if (id === options.unanswered) continue;
+    const value = id === "pain" && options.pain ? "yes" : rawValue;
+    const question = getFlowQuestion(id);
+    if (question) ctx = applyFlowAnswer(question, ctx, value);
+  }
+  if (options.unanswered !== "symptoms") ctx = applyFlowSafetyAcknowledgment(ctx, true);
+  return ctx.responses as CuratedPreviewFlow["responses"];
+}
+
+function resolvePreviewFlow(screen: string | undefined): CuratedPreviewFlow | undefined {
+  if (!screen) return undefined;
+  if (screen === "start") return { flow: null };
+  if (screen === "checkpoint") return { flow: { depth: "core", questionId: null, weightUnit: "lb" }, responses: coreSampleResponses() };
+  if (screen === "checkpoint-full") return { flow: { depth: "full", questionId: null, weightUnit: "lb" }, responses: coreSampleResponses() };
+  if (screen.startsWith("q:")) {
+    const question = getFlowQuestion(screen.slice(2));
+    if (!question) return undefined;
+    return { flow: { depth: question.phase === "core" ? "core" : "full", questionId: question.id, weightUnit: "lb" }, responses: coreSampleResponses({ unanswered: question.id, pain: question.id === "joints" }) };
+  }
+  return undefined;
+}
+
 // Props are read only after the dev guard (src/lib/dev-page-guard-runtime.test.ts passes props that throw on access).
-export default async function DevCuratedOnboardingPage(props: { searchParams?: Promise<{ handoff?: string }> } = {}) {
+export default async function DevCuratedOnboardingPage(props: { searchParams?: Promise<{ handoff?: string; screen?: string }> } = {}) {
   await assertDevPageAvailable();
-  const handoffKey = (await props.searchParams)?.handoff;
+  const query = await props.searchParams;
+  const handoffKey = query?.handoff;
+  const previewFlow = resolvePreviewFlow(query?.screen);
   const previewHandoff = handoffKey ? PREVIEW_HANDOFFS[handoffKey] : undefined;
 
   const isReviewPreviewEnabled = process.env.HISTORY_QA_PREVIEW_ENABLED === "1";
@@ -91,6 +142,8 @@ export default async function DevCuratedOnboardingPage(props: { searchParams?: P
       requestedDraftId={null}
       previewOnly
       previewHandoff={previewHandoff}
+      previewFlow={previewFlow}
+      sampleHref="/dev/curated-onboarding?screen=checkpoint"
     />
   );
 }

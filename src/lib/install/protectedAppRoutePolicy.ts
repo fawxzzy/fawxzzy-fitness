@@ -6,6 +6,7 @@ const INSTALL_GATE_PUBLIC_PATHS = new Set([
   "/reset-password",
   "/privacy",
   "/terms",
+  "/welcome",
 ]);
 
 export function isInstallGatePublicPath(pathname: string) {

@@ -140,6 +140,7 @@ export default async function SettingsPage(
           <ContentRail className={appTokens.settingsContentRail}>
             <div className="space-y-3">
               <SettingsSectionsClient
+                userId={user.id}
                 userKind={profile.user_kind}
                 userNumber={profile.user_number}
                 canAccessQaVisibilitySetting={canAccessQaVisibilitySetting}

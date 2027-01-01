@@ -609,6 +609,111 @@ const DRIVE_STEPS = {
   }
 };
 
+/** The v6 setup flow (PR 5). Every wait is on a rendered selector, never a fixed sleep, so a slow engine is not a fault. */
+const FLOW = { question: '[data-flow-screen="question"]', checkpoint: '[data-flow-screen="checkpoint"]', heading: '#flow-question-title', back: '[data-flow-back]' };
+const flowQuestionId = (page) => page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-flow-question') ?? null, FLOW.question);
+const flowWaitQuestion = (page, id) => page.waitForSelector(`[data-flow-question="${id}"]`, { state: 'attached', timeout: 8000 }).catch(() => { throw new Error(`the question "${id}" never appeared`); });
+const flowTap = async (locator) => { await locator.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined); await locator.evaluate((el) => { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' }); }).catch(() => undefined); const b = await locator.boundingBox(); need(b, 'nothing to tap'); await locator.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+const flowButton = (page, name) => page.getByRole('button', { name, exact: true });
+
+DRIVE_STEPS['onboarding-core'] = async ({ page }) => {
+  // Start screen: one Start button, big enough to press, inside the screen; then the short path to the checkpoint by tapping.
+  need(await page.locator('[data-flow-screen="start"] h1').count() === 1, 'start screen has no heading');
+  need(await page.locator('[data-flow-screen="start"] ol li').count() === 3, 'start screen does not list three steps');
+  need(await page.getByRole('link', { name: /sample data/i }).count() === 1, 'the fixture start screen lacks the sample-data link');
+  const start = flowButton(page, 'Start');
+  const sb = await start.boundingBox();
+  need(sb && sb.height >= 44 && sb.y + sb.height <= page.viewportSize().height + 1, `Start button is ${JSON.stringify(sb)}`);
+  await flowTap(start);
+  const seen = [];
+  for (let i = 0; i < 16; i += 1) {
+    const done = await page.locator(FLOW.checkpoint).count();
+    if (done) break;
+    const id = await page.waitForFunction(() => document.querySelector('[data-flow-screen="question"]')?.getAttribute('data-flow-question') || (document.querySelector('[data-flow-screen="checkpoint"]') ? 'checkpoint' : null), null, { timeout: 8000 }).then((h) => h.jsonValue());
+    if (id === 'checkpoint') break;
+    seen.push(id);
+    need(await page.evaluate((sel) => document.activeElement === document.querySelector(sel), FLOW.heading), `focus is not on the heading of "${id}"`);
+    const grp = page.locator(`${FLOW.question} [role="radiogroup"]`);
+    if (id === 'days') { await flowTap(page.locator('[data-flow-day-tiles] button').nth(3)); await flowTap(flowButton(page, 'Continue')); }
+    else if (id === 'symptoms') {
+      await flowTap(page.getByRole('button', { name: /None of these/ }));
+      need(await flowButton(page, 'Continue').isDisabled(), 'Continue is enabled before the safety acknowledgment is ticked');
+      await flowTap(page.locator('[data-flow-safety-ack]'));
+      await flowTap(flowButton(page, 'Continue'));
+    } else if (await grp.count()) {
+      const no = grp.getByRole('radio', { name: /^No\b/ });
+      await flowTap((id === 'under18' || id === 'pain') && await no.count() ? no.first() : grp.getByRole('radio').first());
+    } else { await flowTap(page.locator(`${FLOW.question} [role="group"] button`).first()); await flowTap(flowButton(page, 'Continue')); }
+    await page.waitForFunction((prev) => document.querySelector('[data-flow-screen="checkpoint"]') || document.querySelector('[data-flow-screen="question"]')?.getAttribute('data-flow-question') !== prev, id, { timeout: 8000 }).catch(() => { throw new Error(`"${id}" did not move on after an answer`); });
+  }
+  need(await page.locator(FLOW.checkpoint).count() === 1, `never reached the checkpoint (saw ${seen.join(', ')})`);
+  need(['goal', 'units', 'exp', 'days', 'len', 'where', 'pain', 'symptoms'].every((id) => seen.includes(id)), `short path skipped a question (saw ${seen.join(', ')})`);
+  need(await flowButton(page, 'Build my plan now').isEnabled(), 'Build is disabled after the short path');
+  return { shots: ['checkpoint-after-short-path'] };
+};
+
+DRIVE_STEPS['onboarding-keyboard'] = async ({ page }) => {
+  // Keyboard only: the heading holds focus on arrival, Tab reaches an option, Enter answers and the next question takes the focus.
+  await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), FLOW.heading, { timeout: 5000 }).catch(() => { throw new Error('focus is not on the question heading on arrival'); });
+  let onRadio = false;
+  for (let i = 0; i < 8 && !onRadio; i += 1) { await page.keyboard.press('Tab'); onRadio = await page.evaluate(() => document.activeElement?.getAttribute('role') === 'radio'); }
+  need(onRadio, 'Tab never reached an answer option');
+  need(await page.waitForFunction(() => getComputedStyle(document.activeElement).outlineStyle !== 'none', null, { timeout: 3000 }).then(() => true, () => false), 'the focused option has no visible focus ring');
+  await page.keyboard.press('Enter');
+  await flowWaitQuestion(page, 'units');
+  need(await page.waitForFunction((sel) => document.activeElement === document.querySelector(sel), FLOW.heading, { timeout: 5000 }).then(() => true, () => false), 'focus did not move to the next question heading');
+  return { shots: ['keyboard-next-question'] };
+};
+
+DRIVE_STEPS['onboarding-swipe-back'] = async ({ page }) => {
+  // Back returns to the previous screen: by the Back button everywhere, and by a right swipe where the engine can build touches.
+  await flowWaitQuestion(page, 'days');
+  await flowTap(page.locator(FLOW.back));
+  await flowWaitQuestion(page, 'exp');
+  await flowTap(flowButton(page, 'Continue').or(page.locator('[role="radiogroup"] [role="radio"]').first()));
+  await flowWaitQuestion(page, 'days');
+  const canTouch = await page.evaluate(() => { try { new Touch({ identifier: 1, target: document.body, clientX: 0, clientY: 0 }); return typeof TouchEvent === 'function'; } catch { return false; } });
+  if (!canTouch) return { shots: [], skip: 'this engine cannot build touch events; swipe-back not checked (the Back button was)' };
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-flow-screen="question"]');
+    const touch = (x, y) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(40, 300)], changedTouches: [touch(40, 300)] }));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [touch(220, 310)] }));
+  });
+  await flowWaitQuestion(page, 'exp');
+  return { shots: ['swipe-back-result'] };
+};
+
+DRIVE_STEPS['onboarding-symptoms'] = async ({ page }) => {
+  // Picking a warning sign shows the doctor card and asks for the acknowledgment before Continue opens.
+  need(await page.locator('[data-flow-doctor-card]').count() === 0, 'the doctor card shows before anything is picked');
+  await flowTap(page.getByRole('button', { name: /Chest pain/ }));
+  await page.waitForSelector('[data-flow-doctor-card]', { state: 'visible', timeout: 4000 });
+  need(await flowButton(page, 'Continue').isDisabled(), 'Continue is enabled before the acknowledgment is ticked');
+  await flowTap(page.locator('[data-flow-safety-ack]'));
+  const ackState = await page.evaluate(() => { const el = document.querySelector('[data-flow-safety-ack]'); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { checked: el.getAttribute('aria-checked'), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, covered: !(hit && el.contains(hit)), hit: hit ? `${hit.tagName}.${String(hit.className).slice(0, 40)}` : null }; });
+  need(ackState.checked === 'true', `the acknowledgment did not tick (${JSON.stringify(ackState)})`);
+  need(await flowButton(page, 'Continue').isEnabled(), 'Continue stayed disabled after the acknowledgment');
+  return { shots: ['symptom-doctor-card'] };
+};
+
+DRIVE_STEPS['onboarding-full'] = async ({ page }) => {
+  // Checkpoint: "Check your answers" opens with a row per answer, "Answer more questions" opens the first optional one, Back returns.
+  const review = page.locator('[data-flow-review]');
+  need(await review.evaluate((el) => el.open === false), '"Check your answers" starts open although the plan can be built');
+  await flowTap(flowButton(page, 'Answer more questions'));
+  await page.waitForSelector(FLOW.question, { state: 'attached', timeout: 8000 });
+  need(await page.locator('[data-flow-section-bar]').count() === 1, 'the optional questions show no progress bar');
+  await flowTap(page.locator(FLOW.back));
+  await page.waitForSelector(FLOW.checkpoint, { state: 'attached', timeout: 8000 });
+  await flowTap(review.locator('summary'));
+  await page.waitForFunction(() => document.querySelector('[data-flow-review]')?.open === true, null, { timeout: 4000 });
+  const rows = await page.locator('[data-flow-review-row]').count();
+  need(rows >= 7, `only ${rows} answer rows in "Check your answers"`);
+  await sleep(MS.step);
+  return { shots: ['check-your-answers-open'] };
+};
+
 const browserFor = { chromium, webkit };
 
 const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {

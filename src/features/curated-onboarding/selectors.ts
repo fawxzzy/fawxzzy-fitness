@@ -2,11 +2,19 @@ import { CURATED_FORM_STEP_ORDER, CURATED_STEP_ORDER } from "./constants.ts";
 import {
   CURATED_INTAKE_SECTIONS,
   formatCuratedResponse,
+  getCuratedQuestion,
   getMissingRequiredQuestionIds,
   hasCuratedQuestionResponse,
   isCuratedQuestionVisible,
 } from "./questionnaire.ts";
-import type { CuratedOnboardingData, CuratedOnboardingDraft, CuratedStepId } from "./types.ts";
+import { CURATED_CORE_QUESTION_IDS } from "./step-registry.ts";
+import type {
+  CuratedIntakeResponses,
+  CuratedOnboardingData,
+  CuratedOnboardingDraft,
+  CuratedOnboardingState,
+  CuratedStepId,
+} from "./types.ts";
 
 export type CuratedRoutineMenuOption = {
   href: string;
@@ -47,21 +55,46 @@ export function resolveCuratedRoutineMenuOption(args: {
   };
 }
 
-export function isCuratedOnboardingReadyForHandoff(data: CuratedOnboardingData) {
-  const questionnaireComplete = CURATED_INTAKE_SECTIONS.every(
-    (section) => getMissingRequiredQuestionIds(section.stepId, data.intakeResponses).length === 0,
-  );
+/**
+ * Core questions (the short path) that are visible and still unanswered. The registry names them per step; the
+ * safety questions (pain, warning signs, acknowledgment, age) are core, so they gate both paths.
+ */
+export function getMissingCoreQuestionIds(responses: CuratedIntakeResponses) {
+  return CURATED_CORE_QUESTION_IDS.filter((id) => {
+    const question = getCuratedQuestion(id);
+    // `required` keeps this as strict as the questionnaire was: an optional follow-up such as the joint list
+    // (painDetails) is asked by the flow screen but never blocks the server, exactly as before.
+    return Boolean(
+      question
+      && question.required
+      && isCuratedQuestionVisible(question, responses)
+      && !hasCuratedQuestionResponse(question, responses),
+    );
+  });
+}
 
+/**
+ * Ready once every core question is answered and the engine inputs derived from them exist. Optional questions
+ * (style, schedule days, lifts, food, ...) never block: the engine has defaults for each. Used by the UI and,
+ * unchanged, by the server compile step, so the two can never disagree.
+ */
+export function isCuratedOnboardingReadyForHandoff(data: CuratedOnboardingData) {
   return Boolean(
-    questionnaireComplete
+    getMissingCoreQuestionIds(data.intakeResponses).length === 0
     && data.trainingGoal
     && data.experience
     && data.equipment.length > 0
     && data.daysPerWeek
-    && data.sessionLengthMinutes
-    && data.preferredStyle
-    && data.cardioPreference,
+    && data.sessionLengthMinutes,
   );
+}
+
+/** True when the short path was used to finish the questions, so Settings can offer "Answer the rest of the questions". */
+export function usedCuratedShortPath(state: Pick<CuratedOnboardingState, "flow" | "draft" | "lifecycle">) {
+  if (state.flow?.depth !== "core") return false;
+  return state.draft.stepId === "review"
+    || state.draft.stepId === "generation-handoff"
+    || state.lifecycle.intakeStatus === "completed";
 }
 
 export function hasCuratedOnboardingProgress(draft: CuratedOnboardingDraft) {

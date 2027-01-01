@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createCuratedOnboardingDraft, createCuratedOnboardingState } from "./fixtures.ts";
+import { CURATED_ONBOARDING_STORAGE_PREFIX } from "./constants.ts";
 import {
   loadCuratedOnboardingGateState,
+  loadCuratedShortPathUsed,
   loadCuratedOnboardingState,
   saveCuratedOnboardingState,
 } from "./storage.ts";
@@ -161,4 +163,42 @@ test("curated onboarding gate state does not resume drafts after intake is alrea
 
   assert.equal(gateState.hasCompletedCuratedIntake, true);
   assert.equal(gateState.savedCuratedDraftId, null);
+});
+
+test("the short path is remembered in the existing state record and survives a reload (no new key)", () => {
+  const storage = createMemoryStorage();
+  const base = createCuratedOnboardingState({
+    draft: createCuratedOnboardingDraft({ draftId: "draft-short", stepId: "review", updatedAt: "2026-01-04T00:00:00.000Z" }),
+  });
+
+  assert.equal(loadCuratedShortPathUsed("member-short", storage), false);
+  saveCuratedOnboardingState("member-short", { ...base, flow: { depth: "core", questionId: null, weightUnit: "kg" } }, storage);
+  assert.equal(loadCuratedShortPathUsed("member-short", storage), true);
+  assert.equal(loadCuratedOnboardingState("member-short", storage)?.flow?.weightUnit, "kg");
+
+  // Answering the rest switches the depth to full: Settings stops offering it.
+  saveCuratedOnboardingState("member-short", { ...base, flow: { depth: "full", questionId: "goal2" } }, storage);
+  assert.equal(loadCuratedShortPathUsed("member-short", storage), false);
+
+  // A saved record from before this feature has no flow: it never counts as the short path.
+  saveCuratedOnboardingState("member-legacy", base, storage);
+  assert.equal(loadCuratedShortPathUsed("member-legacy", storage), false);
+  assert.equal(loadCuratedOnboardingState("member-legacy", storage)?.flow, undefined);
+});
+
+test("a malformed flow record is dropped, not trusted, and the rest of the saved state still loads", () => {
+  const storage = createMemoryStorage();
+  const state = createCuratedOnboardingState({
+    draft: createCuratedOnboardingDraft({ stepId: "review", updatedAt: "2026-01-04T00:00:00.000Z" }),
+    flow: { depth: "core", questionId: null },
+  });
+  saveCuratedOnboardingState("member-bad", state, storage);
+  const key = `${CURATED_ONBOARDING_STORAGE_PREFIX}:member-bad:state`;
+  const saved = JSON.parse(storage.getItem(key) ?? "{}");
+  storage.setItem(key, JSON.stringify({ ...saved, flow: { depth: "everything", questionId: 7 } }));
+
+  const loaded = loadCuratedOnboardingState("member-bad", storage);
+  assert.equal(loaded?.draft.stepId, "review");
+  assert.equal(loaded?.flow, undefined);
+  assert.equal(loadCuratedShortPathUsed("member-bad", storage), false);
 });

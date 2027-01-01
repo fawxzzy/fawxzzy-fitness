@@ -145,3 +145,50 @@ test("curatedOnboardingReducer retries generation in place", () => {
   assert.equal(retried.lifecycle.intakeStatus, "completed");
   assert.equal(retried.draft.stepId, "generation-handoff");
 });
+
+test("flow-go moves the question pointer and the step together; null returns to the start screen", () => {
+  const initial = createCuratedOnboardingState({
+    draft: createCuratedOnboardingDraft({ stepId: "intro", updatedAt: "2026-01-01T00:00:00.000Z" }),
+  });
+
+  const onQuestion = curatedOnboardingReducer(initial, {
+    type: "flow-go",
+    flow: { depth: "core", questionId: "days", weightUnit: "kg" },
+    stepId: "schedule",
+    at: "2026-01-02T00:00:00.000Z",
+  });
+  assert.equal(onQuestion.draft.stepId, "schedule");
+  assert.deepEqual(onQuestion.flow, { depth: "core", questionId: "days", weightUnit: "kg" });
+  assert.equal(onQuestion.draft.updatedAt, "2026-01-02T00:00:00.000Z");
+
+  const atCheckpoint = curatedOnboardingReducer(onQuestion, {
+    type: "flow-go",
+    flow: { depth: "core", questionId: null, weightUnit: "kg" },
+    stepId: "review",
+    at: "2026-01-03T00:00:00.000Z",
+  });
+  assert.equal(atCheckpoint.draft.stepId, "review");
+  assert.equal(atCheckpoint.flow?.questionId, null);
+
+  const atStart = curatedOnboardingReducer(atCheckpoint, {
+    type: "flow-go",
+    flow: null,
+    stepId: "intro",
+    at: "2026-01-04T00:00:00.000Z",
+  });
+  assert.equal("flow" in atStart, false);
+});
+
+test("reopening the intake keeps the flow depth and lands on the checkpoint", () => {
+  const completed = curatedOnboardingReducer(
+    createCuratedOnboardingState({
+      draft: createCuratedOnboardingDraft({ stepId: "review", updatedAt: "2026-01-01T00:00:00.000Z" }),
+      flow: { depth: "core", questionId: null, weightUnit: "lb" },
+    }),
+    { type: "complete-intake", at: "2026-01-02T00:00:00.000Z" },
+  );
+  assert.equal(completed.draft.stepId, "generation-handoff");
+  const reopened = curatedOnboardingReducer(completed, { type: "reopen-intake", at: "2026-01-03T00:00:00.000Z" });
+  assert.equal(reopened.draft.stepId, "review");
+  assert.deepEqual(reopened.flow, { depth: "core", questionId: null, weightUnit: "lb" });
+});

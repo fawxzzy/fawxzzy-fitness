@@ -218,3 +218,75 @@ test("the building and reveal screens honour reduced motion, use the agreed copy
     assert.doesNotMatch(visible, /\bsplit\b/i);
   }
 });
+
+test("v6 start screen: icon, promise, three numbered steps, one Start button, quiet sample link, sign-in small print, no design notes", () => {
+  const start = readComponent("StartScreen.tsx");
+  assert.match(start, /fitness-app-icon\.png/);
+  assert.match(start, /Let’s build your plan\./);
+  assert.match(start, /Tell me what you want, when you can train and what you have\./);
+  assert.match(start, /Your goal and your week/);
+  assert.match(start, /Your body and your gear/);
+  assert.match(start, /Your plan, explained/);
+  assert.match(start, /Look around with sample data first/);
+  assert.match(start, /account\.fawxzzy\.com/);
+  assert.match(start, /href="\/install"/);
+  assert.match(start, /Install the app/);
+  assert.doesNotMatch(start, /design notes/i);
+  // The sample link only renders when a sample-data target is passed in.
+  assert.match(start, /\{sampleHref \? \(/);
+  // Exactly one Start action (a link on the public page, a button in the app).
+  assert.equal((start.match(/>\s*Start\s*</g) ?? []).length, 2);
+});
+
+test("v6 questions: 220 ms single-choice advance, Continue on multi, week picker, body map, swipe back, segmented header", () => {
+  const flow = readComponent("QuestionFlow.tsx");
+  assert.match(flow, /FLOW_ADVANCE_MS = 220/);
+  assert.match(flow, /Spread them out for me/);
+  assert.match(flow, /from "@\/components\/body-map\/BodyMap"/);
+  assert.match(flow, /SWIPE_MIN_DX/);
+  assert.match(flow, /data-flow-section-bar="true"/);
+  assert.match(flow, /data-flow-day-tiles="true"/);
+  assert.match(flow, /showContinue = question\.kind !== "single"/);
+  assert.match(flow, /applyFlowSafetyAcknowledgment\(ctx, !acknowledged\)/);
+  // The section label reads "Schedule · 2 of 6".
+  assert.match(flow, /progress\.label\.split/);
+});
+
+test("v6 checkpoint: build now or answer more, collapsible answer list that jumps back, warning signs stay required", () => {
+  const checkpoint = readComponent("CheckpointScreen.tsx");
+  assert.match(checkpoint, /That’s enough for a solid plan/);
+  assert.match(checkpoint, /Build my plan now/);
+  assert.match(checkpoint, /Answer more questions/);
+  assert.match(checkpoint, /<details/);
+  assert.match(checkpoint, /Check your answers/);
+  assert.match(checkpoint, /onJump\(row\.id\)/);
+  const screens = readComponent("FlowScreens.tsx");
+  assert.match(screens, /isCuratedOnboardingReadyForHandoff\(state\.draft\.data\)/);
+  assert.match(screens, /if \(previewOnly \|\| !canBuild\) return;/);
+  const shell = readComponent("CuratedOnboardingShell.tsx");
+  assert.match(shell, /<FlowScreens/);
+  assert.match(shell, /openOptional/);
+});
+
+test("v6 new screens keep the copy rules: no 1RM, volume, back-off, to failure, split, calibration, cycle review, no uppercase tracked labels", () => {
+  const banned = /\b1RM\b|\bvolume\b|back-off|to failure|\bsplit\b(?!\()|calibration|cycle review/i;
+  for (const name of ["StartScreen.tsx", "CheckpointScreen.tsx", "QuestionFlow.tsx", "FlowScreens.tsx"]) {
+    const source = readComponent(name).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    // `BottomActionSplit` is a layout component name, not copy.
+    assert.doesNotMatch(source.replace(/BottomActionSplit/g, ""), banned, name);
+    assert.doesNotMatch(source, /\buppercase\b|tracking-\[/, name);
+  }
+});
+
+test("v6 flow buttons beat the global button border and fill (unlayered CSS outranks Tailwind utilities: use the ! prefix) and show a keyboard focus ring", () => {
+  const questions = readComponent("QuestionFlow.tsx");
+  const checkpoint = readComponent("CheckpointScreen.tsx");
+  // Every option, day tile, pill, week day and review row drops the global 1px green border.
+  assert.ok((questions.match(/!border-0/g) ?? []).length >= 6, "question buttons drop the global border");
+  assert.match(checkpoint, /!border-0 !bg-transparent/);
+  assert.doesNotMatch(questions.replace(/!border-0/g, ""), /[ "]border-0/, "plain border-0 loses to the global button rule");
+  // A focus ring on every interactive surface of the flow.
+  assert.match(readComponent("FlowFrame.tsx"), /FLOW_FOCUS_RING\s*=/);
+  assert.ok((questions.match(/FLOW_FOCUS_RING/g) ?? []).length >= 6);
+  assert.ok((checkpoint.match(/FLOW_FOCUS_RING/g) ?? []).length >= 3);
+});
