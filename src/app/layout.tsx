@@ -12,6 +12,7 @@ import { ProtectedAppInstallGate } from "@/components/install/ProtectedAppInstal
 import { AppAmbientThemeBootstrap } from "@/components/ui/AppAmbientThemeBootstrap";
 import { AppThemeBootstrap } from "@/components/ui/AppThemeBootstrap";
 import { GlassEffectsBootstrap } from "@/components/ui/GlassEffectsBootstrap";
+import { HapticsHost } from "@/components/ui/HapticsHost";
 import { DisplayModeBootstrap } from "@/components/ui/app/DisplayModeBootstrap";
 import { PersistentAppChrome } from "@/components/ui/app/PersistentAppChrome";
 import { ToastProvider } from "@/components/ui/ToastProvider";
@@ -159,6 +160,7 @@ export default async function RootLayout({
           <ClientBundleRecoveryBootstrap />
           <AppAmbientThemeBootstrap />
           <GlassEffectsBootstrap />
+          <HapticsHost />
           <DisplayModeBootstrap />
           <MobileViewportGuard />
           <main id="app-main" className="safe-area-main relative z-10 flex min-h-0 flex-1 w-full flex-col overflow-hidden">

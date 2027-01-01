@@ -20,6 +20,7 @@ import {
 import type { ProAccessSnapshot } from "@/lib/billing/pro-access-snapshot";
 import { SignOutButton } from "@/components/SignOutButton";
 import { AnswerRestOfQuestionsRow } from "@/components/settings/AnswerRestOfQuestionsRow";
+import { HapticFeedbackRow } from "@/components/settings/HapticFeedbackRow";
 import { ACCOUNT_PORTAL_LINK_ATTRIBUTE, getFitnessAccountPortalUrl, getFitnessSignOutEverywhereUrl } from "@/lib/account-portal";
 
 type SettingsSectionId = Exclude<SettingsSectionKey, null>;
@@ -222,6 +223,7 @@ export function SettingsSectionsClient({
             </li>
           ))}
         </ul>
+        <HapticFeedbackRow />
         {userId ? <AnswerRestOfQuestionsRow userId={userId} /> : null}
         {signOut}
       </div>

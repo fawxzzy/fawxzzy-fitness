@@ -308,6 +308,7 @@ export function SessionPageClient({
       type="button"
       intent="positive"
       className="!min-h-[44px]"
+      data-haptic="medium"
       onClick={() => {
         // One tap opens the done screen when every planned set is logged; a confirm sheet only when some are unfinished.
         const check = buildSessionFinishCheck({ exercises, live: liveProgressRef.current });
