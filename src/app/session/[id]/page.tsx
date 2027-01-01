@@ -46,6 +46,12 @@ import { isSetFeelPersistenceEnabled } from "@/lib/session-set-feel-flag";
 import { getSavedSetFeelForSession } from "@/lib/session-set-feel-queries";
 import { supabaseServer } from "@/lib/supabase/server";
 import { updateSetFeelAction } from "./actions-set-feel";
+import {
+  applyNewWorkingWeightAction,
+  readWorkingWeightContextAction,
+  retestWorkingWeightAction,
+  undoNewWorkingWeightAction,
+} from "./actions-working-weight";
 
 function buildSessionExerciseTarget(exercise: {
   measurement_type?: "reps" | "time" | "distance" | "time_distance" | "none" | null;
@@ -639,6 +645,12 @@ export default async function SessionPage(props: PageProps) {
           updateSessionExerciseProgressionAction={updateSessionExerciseProgressionAction}
           updateSessionExerciseTimerAction={updateSessionExerciseTimerAction}
           updateSetFeelAction={setFeelPersistence ? updateSetFeelAction : undefined}
+          workingWeightActions={{
+            read: readWorkingWeightContextAction,
+            apply: applyNewWorkingWeightAction,
+            undo: undoNewWorkingWeightAction,
+            retest: retestWorkingWeightAction,
+          }}
           initialSetFeels={savedSetFeel?.feels}
           initialSetFlags={savedSetFeel?.flags}
         />

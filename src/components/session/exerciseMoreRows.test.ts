@@ -17,7 +17,7 @@ const base: ExerciseMoreInput = {
   removeInactive: false,
 };
 
-test("full sheet, in order, with New working weight held back until PR 9", () => {
+test("full sheet, in order, with New working weight shows only when the screen wires it (PR 9)", () => {
   assert.deepEqual(buildExerciseMoreRows(base).map((row) => row.id), ["about", "swap", "timer", "skip", "add", "remove"]);
   assert.deepEqual(
     buildExerciseMoreRows({ ...base, hasNewWorkingWeight: true }).map((row) => row.id),

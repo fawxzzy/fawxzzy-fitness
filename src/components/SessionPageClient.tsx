@@ -13,6 +13,7 @@ import { WorkoutDockBar } from "@/components/session/WorkoutDockBar";
 import { WorkoutDockProvider } from "@/components/session/workoutDock";
 import { WorkoutSetFeelProvider } from "@/components/session/workoutSetFeelContext";
 import { SetFeelPersistence, type UpdateSetFeelAction } from "@/components/session/SetFeelPersistence";
+import type { WorkingWeightActions } from "@/components/session/WorkingWeightController";
 import type { SetFeel, SetFlag } from "@/components/session/setListRows";
 import { BottomActionSplit } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton, BottomDockLink } from "@/components/layout/BottomDockButton";
@@ -119,6 +120,7 @@ export function SessionPageClient({
   updateSessionExerciseProgressionAction,
   updateSessionExerciseTimerAction,
   updateSetFeelAction,
+  workingWeightActions,
   initialSetFeels,
   initialSetFlags,
   disableDraftPersistence = false,
@@ -148,6 +150,8 @@ export function SessionPageClient({
   updateSessionExerciseProgressionAction: ProgressionUpdateAction;
   /** Saves per-set feel. Passed only while the feel flag is on (src/lib/session-set-feel-flag.ts); absent = nothing is saved. */
   updateSetFeelAction?: UpdateSetFeelAction;
+  /** New working weight (v6 PR 9): read / apply / undo / re-test. Absent = no prompt, no Change, no up-line. */
+  workingWeightActions?: WorkingWeightActions;
   initialSetFeels?: Readonly<Record<string, SetFeel>>;
   initialSetFlags?: Readonly<Record<string, SetFlag>>;
   updateSessionExerciseTimerAction?: (payload: {
@@ -384,6 +388,7 @@ export function SessionPageClient({
               onSelectedExerciseIdChange={setSelectedExerciseId}
               addSetAction={addSetAction}
               syncQueuedSetLogsAction={syncQueuedSetLogsAction}
+              workingWeightActions={workingWeightActions ?? null}
               toggleSkipAction={toggleSkipAction}
               removeExerciseAction={removeExerciseAction}
               deleteSetAction={deleteSetAction}

@@ -129,3 +129,13 @@ workout screen's per-set "How was it?" answer. The app writes them only while `F
 (off in production), so the order relative to the deploy does not matter. Written, not applied.
 
 Files: `.sql` (apply) and `.rollback.sql` (drops only the two constraints and two columns; export saved answers first).
+
+## 20270101000000_routine_day_exercise_find_weight_fitness_v1
+
+Adds the boolean `fitness.routine_day_exercises.find_weight` (NOT NULL, default false) behind "Re-test" on the version 6
+exercise sheet: an exercise flagged this way starts its next workout with a find-your-weight test set. No earlier
+find-your-weight concept exists in the repo, so this is the one column. The app writes it only while
+`FITNESS_FLAG_FIND_WEIGHT_PERSISTENCE` is on (off in production), so the order relative to the deploy does not matter.
+Written, not applied.
+
+Files: `.sql` (apply) and `.rollback.sql` (drops only that column; export flagged rows first).

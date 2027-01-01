@@ -128,6 +128,16 @@ export type RoutineDayExerciseTableReference = {
  */
 export const ROUTINE_DAY_EXERCISE_TABLE_REFERENCES: readonly RoutineDayExerciseTableReference[] = [
   {
+    file: "src/app/session/[id]/actions-working-weight.ts",
+    owner: "FindWeightReadClient",
+    why: "Structural client type for the find_weight read/update (no insert; the repository only updates existing rows).",
+  },
+  {
+    file: "src/app/session/[id]/actions-working-weight.ts",
+    owner: "FindWeightWriteClient",
+    why: "Structural client type for the find_weight read/update (no insert; the repository only updates existing rows).",
+  },
+  {
     file: "src/lib/ordered-position-insert.ts",
     owner: "OrderedTableName",
     why: "Type of the tables the ordered insert helper accepts.",

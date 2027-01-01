@@ -2088,6 +2088,7 @@ export function ExerciseInfoSheet({
   onClose,
   inline = false,
   sourceContext,
+  workingWeightCard,
 }: {
   exercise: ExerciseInfoSheetExercise | null;
   statsByScope: Partial<Record<ExerciseInfoAnalyticsScope, ExerciseInfoSheetStats | null>>;
@@ -2099,6 +2100,7 @@ export function ExerciseInfoSheet({
   onClose?: () => void;
   inline?: boolean;
   sourceContext?: string;
+  workingWeightCard?: ReactNode;
 }) {
   const router = useRouter();
   const statsPanelId = useId();
@@ -2784,6 +2786,7 @@ export function ExerciseInfoSheet({
                   />
                 ) : (
                   <>
+                    {workingWeightCard ?? null}
                     {bodyMapMuscles.length > 0 ? (
                       <AppPanel className={cn(appTokens.detailSection, exerciseInfoBorderlessPanelClassName, "p-2.5")} data-exercise-info-body-map>
                         <div className={cn(exerciseInfoStripCardClassName, "min-w-0 space-y-2 px-3 py-3")}>

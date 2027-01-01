@@ -7,6 +7,9 @@ import {
   type SetLoggerSeedSet,
 } from "@/components/SessionTimers";
 import { ExerciseInfo } from "@/components/ExerciseInfo";
+import { WorkingWeightController, type WorkingWeightActions, type WorkingWeightRequest } from "@/components/session/WorkingWeightController";
+import { buildUpLine } from "@/lib/progression-rule-words";
+import { WorkingWeightCard } from "@/components/session/WorkingWeightCard";
 import { useRouter } from "next/navigation";
 import { appTokens } from "@/components/ui/app/tokens";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -356,6 +359,7 @@ export function SessionExerciseFocus({
   onSelectedExerciseIdChange,
   addSetAction,
   syncQueuedSetLogsAction,
+  workingWeightActions = null,
   toggleSkipAction,
   removeExerciseAction,
   deleteSetAction,
@@ -378,6 +382,8 @@ export function SessionExerciseFocus({
   onSelectedExerciseIdChange: (exerciseId: string | null) => void;
   addSetAction: (payload: AddSetPayload) => Promise<AddSetActionResult>;
   syncQueuedSetLogsAction: SyncQueuedSetLogsAction;
+  /** New working weight (v6 PR 9): the four server actions; the prompt, Change and the up-line are hidden when absent. */
+  workingWeightActions?: WorkingWeightActions | null;
   toggleSkipAction: (formData: FormData) => Promise<ActionResult>;
   removeExerciseAction: (formData: FormData) => Promise<ActionResult>;
   deleteSetAction: (payload: { sessionId: string; sessionExerciseId: string; setId: string }) => Promise<ActionResult>;
@@ -457,6 +463,11 @@ export function SessionExerciseFocus({
   const [exerciseInfoExerciseId, setExerciseInfoExerciseId] = useState<string | null>(null);
   // The exercise whose More sheet is open (v6 PR 8). The sheet renders inside that exercise's row only.
   const [moreSheetExerciseId, setMoreSheetExerciseId] = useState<string | null>(null);
+  const [workingWeightRequest, setWorkingWeightRequest] = useState<WorkingWeightRequest>(null);
+  const clearWorkingWeightRequest = useCallback(() => setWorkingWeightRequest(null), []);
+  const exerciseInfoSessionExercise = exerciseInfoExerciseId
+    ? exercises.find((item) => item.exerciseId === exerciseInfoExerciseId) ?? null
+    : null;
   // Swipe between exercises (v6 PR 8): where the touch began, and which exercise should play the slide-in.
   const swipeStartRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const [slide, setSlide] = useState<{ id: string; direction: SwipeDirection } | null>(null);
@@ -1494,8 +1505,32 @@ export function SessionExerciseFocus({
           const rowCardTone: CardTone = isExpanded && semanticTone !== "completed" ? "current" : semanticTone;
           const rowTargetValues = isStretchHub ? [] : splitExerciseTargetValues(normalizeExerciseTargetSummary(exerciseSummary));
 
+          const upLine = workingWeightActions && currentExerciseSets.length === 0 && !exercise.isSkipped
+            ? buildUpLine({
+                measurementType: exercise.measurementType ?? "reps",
+                sets: exercise.targetSetsMax ?? exercise.targetSetsMin ?? null,
+                repsMin: exercise.quickLogTarget?.repsMin ?? null,
+                repsMax: exercise.quickLogTarget?.repsMax ?? null,
+                weight: exercise.quickLogTarget?.weightMax ?? exercise.quickLogTarget?.weightMin ?? null,
+                weightUnit: unitLabel === "lbs" ? "lbs" : "kg",
+                step: exercise.progressionStepPolicy ?? null,
+                equipment: exercise.equipment ?? null,
+                movementPattern: exercise.movement_pattern ?? null,
+              })
+            : null;
+
           const sessionPanel = (
               <>
+                {upLine ? (
+                  <button
+                    type="button"
+                    className="mb-2 block w-full text-left text-sm text-muted underline-offset-2 hover:underline"
+                    data-testid={`progression-up-line-${exercise.id}`}
+                    onClick={() => setWorkingWeightRequest({ exerciseId: exercise.id, kind: "rules" })}
+                  >
+                    {upLine.text}
+                  </button>
+                ) : null}
                 <SetLoggerCard
                   userId={userId}
                   sessionId={sessionId}
@@ -1875,7 +1910,12 @@ export function SessionExerciseFocus({
                     removeInactive={rowViewModel.isSkipPending || rowViewModel.isQuickLogPending}
                     addHref={addExerciseHref}
                     onAbout={() => setExerciseInfoExerciseId(exercise.exerciseId)}
-                    // PR 9 EXTENSION POINT: pass onNewWorkingWeight here to show "New working weight" (progression prompt).
+                    onNewWorkingWeight={workingWeightActions && exercise.routineDayExerciseId && exercise.quickLogTarget?.weightMin !== undefined
+                      ? () => {
+                          setMoreSheetExerciseId(null);
+                          setWorkingWeightRequest({ exerciseId: exercise.id, kind: "change" });
+                        }
+                      : undefined}
                     onSwap={canOfferRemove ? async () => {
                       if (await handleRemoveExercise(exercise.id)) router.push(addExerciseHref);
                     } : undefined}
@@ -1908,6 +1948,26 @@ export function SessionExerciseFocus({
         }}
         onClose={() => setExerciseInfoExerciseId(null)}
         sourceContext="SessionExerciseFocus"
+        workingWeightCard={workingWeightActions && exerciseInfoSessionExercise?.routineDayExerciseId ? (
+          <WorkingWeightCard
+            weight={exerciseInfoSessionExercise.quickLogTarget?.weightMax ?? exerciseInfoSessionExercise.quickLogTarget?.weightMin ?? null}
+            unit={unitLabel === "lbs" ? "lbs" : "kg"}
+            onChange={() => {
+              setWorkingWeightRequest({ exerciseId: exerciseInfoSessionExercise.id, kind: "change" });
+              setExerciseInfoExerciseId(null);
+            }}
+            onRules={() => setWorkingWeightRequest({ exerciseId: exerciseInfoSessionExercise.id, kind: "rules" })}
+          />
+        ) : null}
+      />
+      <WorkingWeightController
+        sessionId={sessionId}
+        unit={unitLabel === "lbs" ? "lbs" : "kg"}
+        exercises={exercises}
+        setsByExerciseId={setSnapshotsBySessionExerciseId}
+        actions={workingWeightActions}
+        request={workingWeightRequest}
+        onRequestDone={clearWorkingWeightRequest}
       />
     </div>
   );
