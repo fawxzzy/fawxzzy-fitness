@@ -336,7 +336,9 @@ const DRIVE_STEPS = {
   // Workout v6 (FF-V6-8): log a set from the dock (rest card + "How was it?"), answer Hard, hold a stepper (it repeats),
   // delete the set and Undo it, open the More sheet, swipe to the next exercise. Fixture actions are mocked: no server, no writes.
   'workout-v6': async ({ page, preset, shoot }) => {
-    const shots = []; // a shot must be taken where the state is, so each one is shot in place (shoot) instead of after the step
+    const shots = [];
+    // WebKit on Windows cannot scroll or hit-test some controls inside the app scroller: fall back to a DOM click there only.
+    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } }; // a shot must be taken where the state is, so each one is shot in place (shoot) instead of after the step
     const sheet = '[data-exercise-more-sheet="true"]';
     const log = page.locator('[data-dock-log="true"] [data-logger-primary="true"]');
     need(await log.count() === 1, 'the dock has no Log set button');
@@ -361,27 +363,27 @@ const DRIVE_STEPS = {
       const v1 = Number((await field.inputValue()).replace(/[^0-9.]/g, ''));
       need(v1 - v0 >= 3, 'holding the plus button did not repeat (went ' + v0 + ' to ' + v1 + ')');
     }
-    await log.tap({ timeout: 4000 }).catch(() => log.click({ timeout: 4000 }));
+    await press(log);
     await page.waitForSelector('[data-set-feel-row="true"]', { state: 'visible', timeout: 4000 });
     need(await logged() === before + 1, 'logging did not add a done set row');
     await sleep(MS.step);
     await shoot('workout-rest-feel');
-    await page.locator('[data-set-feel-row="true"] [data-set-feel-option="hard"]').click({ timeout: 4000 });
+    await press(page.locator('[data-set-feel-row="true"] [data-set-feel-option="hard"]'));
     await page.waitForSelector('[data-workout-set-list] [data-set-feel="hard"]', { state: 'attached', timeout: 4000 });
-    await page.locator('[data-set-feel-row="true"] [data-set-flag-toggle]').click({ timeout: 4000 });
+    await press(page.locator('[data-set-feel-row="true"] [data-set-flag-toggle]'));
     need(await page.locator('[data-set-flag-option]').count() === 2, 'the flag button does not open Pain and Form');
-    await page.locator('[data-set-flag-option="form"]').click({ timeout: 4000 });
+    await press(page.locator('[data-set-flag-option="form"]'));
     await page.waitForSelector('[data-workout-set-list] [data-set-flag="form"]', { state: 'attached', timeout: 4000 });
     await shoot('workout-feel-answered');
     // Delete with Undo: the row leaves at once, the toast carries Undo, Undo brings it back.
-    await page.locator('[data-workout-set-list] [data-set-row-kind="done"]').last().getByRole('button', { name: /^Delete/ }).click({ timeout: 4000 });
+    await press(page.locator('[data-workout-set-list] [data-set-row-kind="done"]').last().getByRole('button', { name: /^Delete/ }));
     await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
     need(await logged() === before, 'the deleted set row did not leave at once');
     await shoot('workout-delete-undo');
-    await page.getByRole('button', { name: 'Undo' }).click({ timeout: 4000 });
+    await press(page.getByRole('button', { name: 'Undo' }));
     await page.waitForFunction((n) => document.querySelectorAll('[data-workout-set-list] [data-set-row-kind="done"]').length === n, before + 1, { timeout: 4000 });
     // More sheet.
-    await page.locator('[data-workout-more="true"]').click({ timeout: 4000 });
+    await press(page.locator('[data-workout-more="true"]'));
     await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
     await sleep(MS.step);
     const rows = await page.locator(sheet + ' [data-more-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-more-row')));
