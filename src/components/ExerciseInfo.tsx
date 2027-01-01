@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ExerciseInfoSheet, type ExerciseInfoSheetExercise, type ExerciseInfoSheetStats } from "@/components/ExerciseInfoSheet";
 import { ExerciseInfoSoftBoundary } from "@/components/ExerciseInfoSoftBoundary";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -40,6 +40,7 @@ export function ExerciseInfo({
   initialExercise,
   initialStats,
   initialFilterState,
+  workingWeightCard,
 }: {
   exerciseId: string | null;
   open: boolean;
@@ -49,6 +50,8 @@ export function ExerciseInfo({
   initialExercise?: ExerciseInfoSheetExercise | null;
   initialStats?: ExerciseInfoSheetStats | null;
   initialFilterState?: ExerciseInfoFilterState | null;
+  /** The working weight card shown at the top of the sheet (v6 PR 9, workout screen only). */
+  workingWeightCard?: ReactNode;
 }) {
   const [exercise, setExercise] = useState<ExerciseInfoSheetExercise | null>(null);
   const [statsByScope, setStatsByScope] = useState<Partial<Record<ExerciseInfoAnalyticsScope, ExerciseInfoSheetStats | null>>>({});
@@ -228,6 +231,7 @@ export function ExerciseInfo({
         onOpenChange={onOpenChange}
         onClose={onClose}
         sourceContext={sourceContext}
+        workingWeightCard={workingWeightCard}
         filterState={filterState}
         onFilterStateChange={setFilterState}
       />

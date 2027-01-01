@@ -18,7 +18,7 @@ export type ExerciseMoreRow = {
 
 export type ExerciseMoreInput = {
   hasAbout: boolean;
-  /** PR 9 EXTENSION POINT: true once the progression prompt can open from here. PR 8 never sets it. */
+  /** PR 9 EXTENSION POINT: true when the workout screen can open New working weight from here (v6 PR 9 sets it when the actions are passed). */
   hasNewWorkingWeight: boolean;
   /** Swap is offered only while no set is logged and the screen is online (same guard as Remove). */
   canSwap: boolean;
