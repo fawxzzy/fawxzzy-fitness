@@ -121,3 +121,11 @@ copy, request-body injection ignored, constraint failures, guard failures,
 rollback, rollback re-run, re-apply and four preflight-abort databases
 (including a hand-edited live function body) all passed (39/39) before this
 package was proposed.
+
+## 20261231000000_sets_feel_flag_fitness_v1
+
+Adds the nullable `fitness.sets.feel` (easy | good | hard) and `fitness.sets.flag` (pain | form) columns for the version 6
+workout screen's per-set "How was it?" answer. The app writes them only while `FITNESS_FLAG_SET_FEEL_PERSISTENCE` is on
+(off in production), so the order relative to the deploy does not matter. Written, not applied.
+
+Files: `.sql` (apply) and `.rollback.sql` (drops only the two constraints and two columns; export saved answers first).
