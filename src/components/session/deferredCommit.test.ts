@@ -71,3 +71,15 @@ test("scheduling the same key twice commits the first one, never drops it", () =
   fake.fireAll();
   assert.deepEqual(log, ["first", "second"]);
 });
+
+test("flushAll commits everything waiting and returns the keys it committed (callers dismiss their Undo pills)", () => {
+  const fake = fakeTimers();
+  const queue = createDeferredCommitQueue(fake.timers);
+  const committed: string[] = [];
+  queue.schedule("a", () => committed.push("a"), 6000);
+  queue.schedule("b", () => committed.push("b"), 6000);
+  queue.cancel("b");
+  assert.deepEqual(queue.flushAll(), ["a"]);
+  assert.deepEqual(committed, ["a"]);
+  assert.deepEqual(queue.flushAll(), []);
+});

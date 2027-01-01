@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ExerciseInfoIconButton } from "@/components/ExerciseInfoIconButton";
+import { RiseIn } from "@/components/ui/RiseIn";
 import { ExerciseThumb } from "@/components/exercises/ExerciseThumb";
 import { ExerciseProgressBar, type ExerciseRowCardProgress } from "@/components/workout/ExerciseProgressBar";
 import { normalizeExerciseTargetSummary, splitExerciseTargetValues } from "@/components/workout/exerciseRowCardValues";
@@ -50,8 +51,9 @@ export function TodayExerciseList({
         const isStretchHub = isStretchHubExercise(exercise);
         const goal = isStretchHub ? null : formatExerciseGoalDisplay(splitExerciseTargetValues(normalizeExerciseTargetSummary(exercise.targets)));
         return (
-          <li
+          <RiseIn
             key={exercise.id}
+            index={index}
             data-today-exercise-row="true"
             className={index === 0 ? "min-w-0" : "min-w-0 border-t border-ds-hairline"}
           >
@@ -91,7 +93,7 @@ export function TodayExerciseList({
               </div>
             ) : null}
             {extras?.footer ? <div className="px-3 pb-3">{extras.footer}</div> : null}
-          </li>
+          </RiseIn>
         );
       })}
     </ul>

@@ -174,6 +174,7 @@ export function TodayStartButton({
       <BottomDockButton
         type="button"
         intent="positive"
+        data-haptic="medium"
         loading={isPending}
         fullWidth={fullWidth}
         className={className}

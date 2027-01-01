@@ -237,3 +237,19 @@ test("boot preference cookie writer clears the cookie when requested", () => {
 
   assert.equal(document.cookie.includes(APP_BOOT_PREFERENCES_COOKIE_KEY), false);
 });
+
+test("boot preferences carry the haptics switch and merge it without touching the theme", () => {
+  const base = {
+    version: 1 as const,
+    updatedAt: "2026-05-04T12:00:00.000Z",
+    themeSelection: "rose" as const,
+    theme: TEST_APP_THEME,
+    ambientTheme: "mint" as const,
+    displayMode: "standalone" as const,
+  };
+  assert.equal(parseAppBootPreferencesValue(serializeAppBootPreferences(base))?.haptics, undefined);
+  assert.equal(parseAppBootPreferencesValue(serializeAppBootPreferences({ ...base, haptics: false }))?.haptics, false);
+  assert.equal(parseAppBootPreferencesValue(serializeAppBootPreferences({ ...base, haptics: true }))?.haptics, true);
+  const junk = JSON.stringify({ ...JSON.parse(serializeAppBootPreferences(base)), haptics: "off" });
+  assert.equal(parseAppBootPreferencesValue(junk)?.haptics, undefined);
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type ExerciseTagGroup } from "@/components/ExerciseTagFilterControl";
 import { HistoryTitleControlShell } from "@/components/history/HistoryShared";
 import { HistoryFilterBar, type HistoryActiveFilterChip, type HistoryFilterGroup } from "@/components/history/HistoryFilterBar";
@@ -12,6 +12,7 @@ import Link from "next/link";
 import { AppButton } from "@/components/ui/AppButton";
 import { getAppButtonClassName } from "@/components/ui/appButtonClasses";
 import { CardEmptyState } from "@/components/ui/card-system";
+import { RiseIn } from "@/components/ui/RiseIn";
 import { SkeletonRow } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/ToastProvider";
 import { appTokens } from "@/components/ui/app/tokens";
@@ -21,6 +22,7 @@ import { formatDateShort } from "@/lib/formatting";
 import { WeeklyProgressSurface } from "@/components/history/WeeklyProgressSurface";
 import type { HistoryScopeSummary } from "@/lib/history-scope-summary";
 import { buildSessionMetricTagGroup, buildSessionMetricTagValues } from "@/lib/history-metric-filters";
+import { pendingWorkoutDeletes } from "@/lib/pending-workout-deletes";
 import { rememberHistorySessionSummaries } from "@/lib/history-session-summary-cache";
 import {
   createDefaultExerciseInfoFilterState,
@@ -702,13 +704,22 @@ export function HistorySessionsClient({
     }
   }, [selectableDayKeys, selectedDayKey]);
 
+  // A workout deleted with Undo (v6 PR 11) leaves the list at once; the server delete runs after the Undo window.
+  const pendingDeletedIds = useSyncExternalStore(
+    pendingWorkoutDeletes.subscribe,
+    pendingWorkoutDeletes.getSnapshot,
+    pendingWorkoutDeletes.getSnapshot,
+  );
   const filteredSessions = useMemo(() => {
+    const visible = pendingDeletedIds.size > 0
+      ? monthFilteredSessions.filter((session) => !pendingDeletedIds.has(session.id))
+      : monthFilteredSessions;
     if (!effectiveSelectedDayKey) {
-      return monthFilteredSessions;
+      return visible;
     }
 
-    return monthFilteredSessions.filter((session) => scopedSessionDayKeysById.get(session.id) === effectiveSelectedDayKey);
-  }, [effectiveSelectedDayKey, monthFilteredSessions, scopedSessionDayKeysById]);
+    return visible.filter((session) => scopedSessionDayKeysById.get(session.id) === effectiveSelectedDayKey);
+  }, [effectiveSelectedDayKey, monthFilteredSessions, pendingDeletedIds, scopedSessionDayKeysById]);
 
   const sessionWeekStarts = useMemo(
     () => new Map(filteredSessions.map((session) => [session.id, getWeeklyProgressWeekStart(session.startedAt, scopedWeeklyProgress.timezone)])),
@@ -796,8 +807,9 @@ export function HistorySessionsClient({
               ? (weeklyProgressByWeekStart.get(sessionWeekStart) ?? null)
               : null;
             return (
-              <li
+              <RiseIn
                 key={session.id}
+                index={filteredIndex}
                 className={cn(startsNewWeekGroup && historicalWeeklySummary ? "grid gap-2 pt-4" : undefined)}
               >
                 {startsNewWeekGroup && historicalWeeklySummary ? (
@@ -817,7 +829,7 @@ export function HistorySessionsClient({
                   viewMode={viewMode}
                   href={sessionHrefOverrides?.[session.id] ?? `/history/${session.id}?returnTab=sessions`}
                 />
-              </li>
+              </RiseIn>
             );
           })}
         </ul>

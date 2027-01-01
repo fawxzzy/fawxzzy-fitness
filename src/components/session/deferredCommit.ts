@@ -44,10 +44,13 @@ export function createDeferredCommitQueue(timers: DeferredCommitTimers = {
     flush(key: string) {
       return settle(key, true);
     },
+    /** Commit everything waiting now; returns the keys it committed (the caller dismisses their Undo pills). */
     flushAll() {
-      for (const key of [...waiting.keys()]) {
+      const keys = [...waiting.keys()];
+      for (const key of keys) {
         settle(key, true);
       }
+      return keys;
     },
     has(key: string) {
       return waiting.has(key);

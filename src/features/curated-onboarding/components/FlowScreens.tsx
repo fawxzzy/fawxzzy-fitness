@@ -21,6 +21,7 @@ import type { CuratedFlowDepth, CuratedFlowState, CuratedOnboardingState } from 
 import { CheckpointScreen } from "./CheckpointScreen";
 import { QuestionFlow } from "./QuestionFlow";
 import { StartScreen } from "./StartScreen";
+import { FLOW_POSITION_CHECKPOINT, FLOW_POSITION_START, rememberFlowPosition } from "./flowStepMemory";
 
 export type FlowScreensProps = {
   state: CuratedOnboardingState;
@@ -69,6 +70,7 @@ export function FlowScreens({ state, dispatch, stateRef, previewOnly, sampleHref
         sampleHref={sampleHref}
         signedIn
         onStart={() => {
+          rememberFlowPosition(FLOW_POSITION_START);
           const latest = stateRef.current;
           const first = getFirstUnansweredFlowQuestion(contextOf(latest), "core");
           go("core", first, latest.flow?.weightUnit);
@@ -94,6 +96,7 @@ export function FlowScreens({ state, dispatch, stateRef, previewOnly, sampleHref
         onMore={() => go("full", firstOptional, flow?.weightUnit)}
         onStartOver={onStartOver}
         onBack={() => {
+          rememberFlowPosition(FLOW_POSITION_CHECKPOINT);
           const last = getVisibleFlowQuestions(ctx, depth === "core" ? "core" : "optional").at(-1) ?? null;
           go(depth, last, flow?.weightUnit);
         }}

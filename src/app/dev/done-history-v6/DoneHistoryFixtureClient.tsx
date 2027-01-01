@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { SessionSummary } from "@/app/history/session-summary";
 import { HistoryOverviewV6 } from "@/components/history/HistoryOverviewV6";
 import { HistorySessionCard } from "@/components/history/HistorySessionCard";
+import { HistorySessionDeleteMenu } from "@/components/history/HistorySessionDeleteMenu";
 import { SessionDoneScreen } from "@/components/session/SessionDoneScreen";
+import { RiseIn } from "@/components/ui/RiseIn";
+import { pendingWorkoutDeletes } from "@/lib/pending-workout-deletes";
 import { inferProgressionStepPolicy } from "@/lib/progression-step-policy";
 import type { HistoryOverviewV6 as HistoryOverviewData } from "@/lib/history-overview-v6";
 import type { DoneExercise, DoneScreenContext } from "@/lib/session-done-screen";
@@ -57,9 +60,46 @@ const COMPACT_SESSION: SessionSummary = {
   prLabel: "",
 } as unknown as SessionSummary;
 
-export function DoneHistoryFixtureClient({ screen, mode, overview }: { screen: "done" | "history"; mode: "review" | "saved"; overview: HistoryOverviewData }) {
+const DELETE_FIXTURE_IDS = ["fx-del-1", "fx-del-2", "fx-del-3"] as const;
+
+// Delete workout with Undo (v6 PR 11): the REAL HistorySessionDeleteMenu and pending store, with a mocked delete (no server,
+// no writes). The list hides a workout at once, like HistorySessionsClient does, and Undo brings it back.
+function DeleteWorkoutFixture() {
+  const hidden = useSyncExternalStore(pendingWorkoutDeletes.subscribe, pendingWorkoutDeletes.getSnapshot, pendingWorkoutDeletes.getSnapshot);
+  const visible = DELETE_FIXTURE_IDS.filter((id) => !hidden.has(id));
+  return (
+    <main data-done-history-fixture="delete" className="mx-auto grid w-full max-w-md gap-4 px-4 py-6">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="m-0 text-base font-semibold text-text">Workout Day 5</h1>
+        <HistorySessionDeleteMenu
+          sessionId="fx-del-1"
+          sessionName="Day 5"
+          failureMessage="Could not delete this workout."
+          backHref="/dev/done-history-v6?screen=delete"
+          commitAction={async () => ({ ok: true })}
+        />
+      </div>
+      <ul data-history-session-list="true" className="m-0 grid list-none gap-2 p-0">
+        {visible.map((id, index) => (
+          <RiseIn key={id} index={index}>
+            <HistorySessionCard
+              session={{ ...COMPACT_SESSION, id, dayTitle: `Day ${5 - index}` } as SessionSummary}
+              viewMode="compact"
+              href="/dev/done-history-v6?screen=delete"
+            />
+          </RiseIn>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+export function DoneHistoryFixtureClient({ screen, mode, overview }: { screen: "done" | "history" | "delete"; mode: "review" | "saved"; overview: HistoryOverviewData }) {
   const [updatePlan, setUpdatePlan] = useState(true);
   const [note, setNote] = useState("");
+  if (screen === "delete") {
+    return <DeleteWorkoutFixture />;
+  }
   if (screen === "history") {
     return (
       <main data-done-history-fixture="history" className="mx-auto grid w-full max-w-md gap-4 px-4 py-6">

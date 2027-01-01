@@ -1,4 +1,5 @@
 import { MuscleHeatCard } from "@/components/history/MuscleHeatCard";
+import { CountUpNumber } from "@/components/ui/CountUpNumber";
 import type { HistoryOverviewV6 as HistoryOverviewData } from "@/lib/history-overview-v6";
 
 function formatLifted(value: number, unit: string) {
@@ -19,11 +20,11 @@ export function HistoryOverviewV6({ overview, unit = "lbs" }: { overview: Histor
     <div data-history-overview="v6" className="grid gap-4">
       <dl className="m-0 grid grid-cols-2 gap-3">
         <div data-history-number="week-streak" className="grid gap-0.5 rounded-2xl border border-border px-4 py-3">
-          <dd className="m-0 text-2xl font-bold text-text">{overview.weekStreak}</dd>
+          <dd className="m-0 text-2xl font-bold text-text"><CountUpNumber value={overview.weekStreak} data-testid="history-number-week-streak" /></dd>
           <dt className="text-sm text-muted">Week streak</dt>
         </div>
         <div data-history-number="total-workouts" className="grid gap-0.5 rounded-2xl border border-border px-4 py-3">
-          <dd className="m-0 text-2xl font-bold text-text">{overview.totalWorkouts}</dd>
+          <dd className="m-0 text-2xl font-bold text-text"><CountUpNumber value={overview.totalWorkouts} data-testid="history-number-total-workouts" /></dd>
           <dt className="text-sm text-muted">Total workouts</dt>
         </div>
       </dl>

@@ -194,7 +194,7 @@ test("card bar without remaining sets drops Log all; pending and disabled states
   assert.match(blocked, /Unskip to log/);
 });
 
-test("More menu: the shared Menu with Skip/Hide and Remove; Remove asks first and is offered only before any set is logged", () => {
+test("More menu: the shared Menu with Skip/Hide and Remove; Remove is offered only before any set is logged and has Undo, not a confirm", () => {
   assert.equal(getSessionSkipMenuLabel("Skip"), "Skip exercise");
   assert.equal(getSessionSkipMenuLabel("Hide"), "Hide exercise");
   const closed = renderToStaticMarkup(
@@ -210,8 +210,9 @@ test("More menu: the shared Menu with Skip/Hide and Remove; Remove asks first an
   assert.match(rows, /<Menu\s+label=\{`More actions for \$\{exerciseName\}`\}/);
   assert.match(rows, /id: "skip",\s+label: skipMenuLabel,\s+disabled: skipInactive/, "Skip keeps its named action");
   assert.match(rows, /id: "remove",\s+label: "Remove from workout",\s+tone: "danger" as const/);
-  assert.match(rows, /setConfirmRemoveOpen\(true\)/, "Remove opens the confirm, never removes on the first tap");
-  assert.match(rows, /<ConfirmDestructiveModal[\s\S]*title=\{`Remove \$\{exerciseName\}\?`\}[\s\S]*cancelLabel="Keep"/);
+  // v6 PR 11: Remove has no confirm; the Undo pill (SessionExerciseFocus) is the safety net, like delete set.
+  assert.doesNotMatch(rows, /ConfirmDestructiveModal|setConfirmRemoveOpen/, "Remove asks nothing: Undo replaces the confirm");
+  assert.match(rows, /if \(!removeInactive\) \{\s*void onRemove\(\)/, "the first tap removes (behind Undo)");
 
   const focus = readSource("../SessionExerciseFocus.tsx");
   assert.equal((focus.match(/onRemove=\{canOfferRemove \? \(\) => \{ void handleRemoveExercise\(exercise\.id\); \} : undefined\}/g) ?? []).length, 2, "card bar and the open exercise's More sheet");
@@ -220,6 +221,9 @@ test("More menu: the shared Menu with Skip/Hide and Remove; Remove asks first an
   assert.match(focus, /guard\.savingIds\.includes\(exerciseId\) \|\| guardRow\?\.isQuickLogPending/, "the confirm re-checks a save in flight");
   assert.match(focus, /toast\.error\(REMOVE_EXERCISE_HAS_SETS_ERROR\)/, "the confirm re-checks the latest set count");
   assert.match(focus, /Removing an exercise needs a connection\./);
+  assert.match(focus, /deferredRemovesRef\.current\.schedule\(exerciseId/, "the server delete waits out the Undo window");
+  assert.match(focus, /toast\.info\("Exercise removed\.", \{[\s\S]*?pill: true/, "Undo is the pill");
+  assert.match(focus, /handleRemoveExercise\(exercise\.id, \{ undo: false \}\)/, "Swap stays immediate");
   assert.match(readSource("./SetLoggerCard.tsx"), /onLogRequestPendingChangeRef\.current\?\.\(isLogRequestPending\)/);
   assert.doesNotMatch(focus, /loggerLeadingAction=/, "v6: the open exercise's More lives in the progress header sheet, not in the logger strip");
   assert.match(focus, /<ExerciseMoreSheet[\s\S]*onRemove=\{canOfferRemove/, "the sheet carries Remove with the same guard");

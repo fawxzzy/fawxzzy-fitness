@@ -193,7 +193,7 @@ export function RoutinesPageClient({
               });
 
               return (
-                <RoutinesListItem key={routine.id}>
+                <RoutinesListItem key={routine.id} index={index}>
                   {index === activeRoutines.length && activeRoutines.length > 0 && inactiveRoutines.length > 0 ? (
                     <div role="separator" className="mb-3 mt-1 h-px w-full bg-[rgb(var(--border-strong)/0.16)]" />
                   ) : null}

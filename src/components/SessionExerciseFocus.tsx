@@ -101,6 +101,8 @@ import type { ProgressionPlaybookFormState } from "@/lib/progression-playbook-fo
 import type { ProgressionStepPolicy } from "@/lib/progression-step-policy";
 import type { PromotionStepFieldId } from "@/lib/session-progression-display";
 import type { SetRow } from "@/types/db";
+import { createDeferredCommitQueue } from "@/components/session/deferredCommit";
+import { haptic } from "@/lib/haptics";
 
 type AddSetPayload = {
   sessionId: string;
@@ -132,6 +134,9 @@ type SessionExerciseLocalCacheEntry = {
 
 /** How long the per-set feel roll-up waits after an exercise is finished, so the last set's answer can land first. */
 const SET_FEEL_ROLLUP_DELAY_MS = 4000;
+// How long a removed exercise waits for Undo before the server delete is sent (matches the Undo pill).
+const UNDO_REMOVE_WINDOW_MS = 6000;
+const removePillId = (exerciseId: string) => `remove-exercise-${exerciseId}`;
 
 /** How long a Skip / Hide / Unskip waits for the swapped card to render before giving up on moving focus to it. */
 const SESSION_CARD_FOCUS_HANDOFF_MS = 10_000;
@@ -1164,6 +1169,7 @@ export function SessionExerciseFocus({
           // v6 PR 8: "Skip for today" offers Undo (a skip is a reversible toggle, so Undo is the opposite toggle).
           toast.info("Skipped for today.", {
             durationMs: 5000,
+            pill: true,
             action: {
               label: "Undo",
               onClick: () => {
@@ -1201,9 +1207,14 @@ export function SessionExerciseFocus({
     handleSkipToggleRef.current = handleSkipToggle;
   }, [handleSkipToggle]);
 
-  // Remove from workout (More menu, after the confirm). Online only: it deletes the session row, so there is no offline
-  // queue for it. The row collapses at once and comes back with an error notice if the server refuses.
-  const handleRemoveExercise = useCallback(async (exerciseId: string): Promise<boolean> => {
+  // Remove from workout (More menu). Online only: it deletes the session row, so there is no offline queue for it. The
+  // row collapses at once. v6 PR 11: Undo replaces the confirm (like delete set): the server delete runs after the Undo
+  // window, Undo cancels it. Swap passes `undo: false` (it sends the person straight to Add exercise, so it commits now).
+  // Either way the row comes back with an error notice if the server refuses.
+  const deferredRemovesRef = useRef(createDeferredCommitQueue());
+  const dismissToastRef = useRef(toast.dismiss);
+  dismissToastRef.current = toast.dismiss;
+  const handleRemoveExercise = useCallback(async (exerciseId: string, options: { undo?: boolean } = {}): Promise<boolean> => {
     if (removingExerciseIds.includes(exerciseId)) {
       return false;
     }
@@ -1228,6 +1239,7 @@ export function SessionExerciseFocus({
       onSelectedExerciseIdChange(null);
     }
 
+    const commitRemove = async (): Promise<boolean> => {
     try {
       const formData = new FormData();
       formData.set("sessionId", sessionId);
@@ -1247,7 +1259,39 @@ export function SessionExerciseFocus({
       toast.error("Could not remove exercise.");
       return false;
     }
+    };
+
+    if (options.undo === false) {
+      return commitRemove();
+    }
+    haptic("warn");
+    deferredRemovesRef.current.schedule(exerciseId, () => {
+      void commitRemove().then((ok) => {
+        if (!ok) haptic("warn");
+      });
+    }, UNDO_REMOVE_WINDOW_MS);
+    toast.info("Exercise removed.", {
+      id: removePillId(exerciseId),
+      durationMs: UNDO_REMOVE_WINDOW_MS,
+      pill: true,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (deferredRemovesRef.current.cancel(exerciseId)) restore();
+        },
+      },
+    });
+    return true;
   }, [onSelectedExerciseIdChange, removeExerciseAction, removingExerciseIds, router, selectedExerciseId, sessionId, toast]);
+  // Leaving the screen commits every remove still waiting, so an unfinished Undo window never loses the person's choice.
+  useEffect(() => {
+    const queue = deferredRemovesRef.current;
+    return () => {
+      // The pill lives above this screen (in the root toast provider), so it is dismissed with the commit: its Undo could
+      // no longer bring the exercise back.
+      for (const key of queue.flushAll()) dismissToastRef.current(removePillId(key));
+    };
+  }, []);
 
   // v6 PR 8: when an exercise is finished and its sets carry "How was it?" answers, save the roll-up as that exercise's
   // feedback (same action the post-exercise prompt uses, so no new column). The short delay lets the last set's answer
@@ -1918,7 +1962,7 @@ export function SessionExerciseFocus({
                         }
                       : undefined}
                     onSwap={canOfferRemove ? async () => {
-                      if (await handleRemoveExercise(exercise.id)) router.push(addExerciseHref);
+                      if (await handleRemoveExercise(exercise.id, { undo: false })) router.push(addExerciseHref);
                     } : undefined}
                     onToggleTimer={updateSessionExerciseTimerAction
                       ? () => handleExerciseTimerToggle(exercise.id, !isExerciseTimerVisible)

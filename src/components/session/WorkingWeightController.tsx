@@ -5,6 +5,7 @@
 // more of the plan), the "New working weight" sheet (Change, Re-test), the "How weights go up" sheet, and the Undo notice.
 // The screen passes the exercises, the logged sets and the four server actions; without the actions nothing here shows.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { haptic } from "@/lib/haptics";
 import { useRouter } from "next/navigation";
 import { AppButton } from "@/components/ui/AppButton";
 import { Sheet } from "@/components/ui/Sheet";
@@ -209,6 +210,7 @@ export function WorkingWeightController({
           return;
         }
         const applied = result.data;
+        haptic("pr");
         setPrompt(null);
         closeChange();
         const weightText = formatRuleWeight(newWeight, unit);

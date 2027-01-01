@@ -3,6 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Chip, type ChipTone } from "@/components/ui/Chip";
+import { ScreenTransition } from "@/components/ui/ScreenTransition";
 import type { CuratedGenerationStatus, CuratedIntakeResponses } from "../types.ts";
 import type { CuratedWeeklyLayout, CuratedWorkoutPlan } from "../engine.ts";
 import { getCuratedHandoffPresentation, type CuratedHandoffFailure } from "../handoff.ts";
@@ -76,9 +77,15 @@ export function GenerationHandoffStep({
 
   return (
     <div className="space-y-3">
-      {showBuilding ? <PlanBuildingView stages={stages} shown={shown} /> : null}
+      {/* Building is depth 2 and the reveal depth 3, so each slides in from the right (src/lib/screen-depth.ts). */}
+      {showBuilding ? (
+        <ScreenTransition key="building" kind="forward">
+          <PlanBuildingView stages={stages} shown={shown} />
+        </ScreenTransition>
+      ) : null}
 
       {showReveal && visiblePlan ? (
+        <ScreenTransition key="reveal" kind="forward">
         <PlanRevealView
           plan={visiblePlan}
           foodNotes={getRevealFoodNotes(responses)}
@@ -87,6 +94,7 @@ export function GenerationHandoffStep({
           layoutBusy={layoutBusy}
           onChooseLayout={onChooseLayout ?? (() => undefined)}
         />
+        </ScreenTransition>
       ) : null}
 
       {failure ? (

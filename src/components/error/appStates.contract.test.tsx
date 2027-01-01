@@ -4,6 +4,7 @@ import { join, relative, sep } from "node:path";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { RouteTabLoading } from "@/components/RouteLoading";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonCard, SkeletonList, SkeletonRow } from "@/components/ui/Skeleton";
 
@@ -148,6 +149,25 @@ test("History scope loaders use the shared SkeletonRow", () => {
     const source = read(join(APP, file));
     assert.match(source, /<SkeletonRow key=\{index\} \/>/, file);
     assert.doesNotMatch(source, /animate-pulse/, `${file} has no hand-rolled pulse block`);
+  }
+});
+
+test("tab loading boundaries draw skeleton placeholders next to the one loader wait (v6 PR 11)", () => {
+  const plain = renderToStaticMarkup(createElement(RouteTabLoading));
+  assert.equal(plain, "", "without a skeleton the tab wait still draws nothing");
+
+  const cards = renderToStaticMarkup(createElement(RouteTabLoading, { skeleton: { kind: "cards", label: "Loading routines", count: 3 } }));
+  assert.match(cards, /role="status"/);
+  assert.match(cards, /aria-label="Loading routines"/);
+  assert.match(cards, /data-route-skeleton="cards"/);
+  assert.match(cards, /motion-reduce:animate-none/);
+
+  const rows = renderToStaticMarkup(createElement(RouteTabLoading, { skeleton: { kind: "rows", label: "Loading workouts" } }));
+  assert.match(rows, /data-route-skeleton="rows"/);
+  assert.equal((rows.match(/animate-pulse/g) ?? []).length, 3, "three rows by default");
+
+  for (const dir of ["history", "routines", "today"]) {
+    assert.match(read(join(APP, dir, "loading.tsx")), /<RouteTabLoading skeleton=\{\{/, `${dir}/loading.tsx passes a skeleton`);
   }
 });
 

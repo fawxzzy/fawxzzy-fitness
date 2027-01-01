@@ -74,3 +74,25 @@ test("version 6 typed motion tokens collapse to zero for reduced motion, and hap
   // Haptics are constants in this module; nothing in tokens.ts calls vibrate (the helper and the Settings switch ship later).
   assert.doesNotMatch(source, /\.vibrate\(/);
 });
+
+const escapeRe = (value: string) => value.replace(/[.()]/g, "\\$&");
+
+test("v6 PR 11 press-down: every button surface scales to one token (0.97) on press, in a token duration, and not at all under reduced motion", async () => {
+  const styles = (await readFile(globalsUrl, "utf8")).replace(/\r\n/g, "\n");
+
+  assert.match(styles, /--button-press-scale: 0\.97;/);
+  // No button surface keeps a private scale: the four :active rules read the token.
+  for (const selector of [".app-button:active", ".action-chrome:active:not(:disabled)", ".bottom-action:active:not(:disabled)", ".glass-interactive:active"]) {
+    const rule = styles.match(new RegExp(`${escapeRe(selector)} \\{([^}]*)\\}`))?.[1] ?? "";
+    assert.match(rule, /transform: scale\(var\(--button-press-scale\)\);/, `${selector} scales by the token`);
+  }
+  assert.doesNotMatch(styles, /transform: scale\(0\.99[0-9]*\);/, "no leftover private press scale");
+  // The press animates with the design system's fast duration (zero under reduced motion), never a literal 75 ms.
+  assert.doesNotMatch(styles, /transform 75ms ease-out/);
+  assert.match(styles, /transform var\(--ds-dur-1\) ease-out/);
+  // Reduced motion: each surface has a `transform: none` press.
+  for (const selector of [".app-button:active", ".action-chrome:active:not(:disabled)", ".bottom-action:active:not(:disabled)", ".glass-interactive:active"]) {
+    const escaped = escapeRe(selector);
+    assert.match(styles, new RegExp(`prefers-reduced-motion: reduce\\) \\{[^@]*?${escaped} \\{\\s*transform: none;`), `${selector} has no scale under reduced motion`);
+  }
+});

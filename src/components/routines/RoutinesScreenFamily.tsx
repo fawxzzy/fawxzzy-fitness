@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { ExerciseCard } from "@/components/ExerciseCard";
+import { RiseIn } from "@/components/ui/RiseIn";
 import { SharedSectionShell } from "@/components/ui/app/SharedSectionShell";
 import { appTokens } from "@/components/ui/app/tokens";
 import { SubtitleText } from "@/components/ui/text-roles";
@@ -42,8 +43,9 @@ export function RoutinesCardList({ children }: { children: ReactNode }) {
   return <ul className={cn(appTokens.dayListStack, "space-y-[0.375rem] sm:space-y-[0.375rem]")}>{children}</ul>;
 }
 
-export function RoutinesListItem({ children }: { children: ReactNode }) {
-  return <li>{children}</li>;
+/** One routine row. Pass `index` to have it rise in with the list (v6 PR 11); without it the row is a plain `<li>`. */
+export function RoutinesListItem({ children, index }: { children: ReactNode; index?: number }) {
+  return index === undefined ? <li>{children}</li> : <RiseIn index={index}>{children}</RiseIn>;
 }
 
 export function RoutinesListEmpty({ children }: { children: ReactNode }) {

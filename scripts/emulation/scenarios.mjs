@@ -27,6 +27,9 @@
  * 'history-v6' checks the two numbers, the front and back heat map with its legend, eight weekly bars, the compared-with-last-week line and the compact card's bar.
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
+ * 'history-delete-undo' (FF-V6-11) deletes a workout from the History menu with no confirm, checks the top Undo pill and the list going 3 to 2 to 3 on Undo;
+ * 'smoothness-reduced-motion' reloads with reduced motion and checks the rows and the pill skip the rise-in and slide; 'session-pills' (on the session logger) removes and then skips an
+ * exercise from More, checks each shows the Undo pill, then Undoes it.
  * 'today-week-tap' taps another day in the week strip and checks it is selected (then puts it back); 'today-skip-undo' and
  * 'today-shift-undo' press Skip it / Shift my week on the missed card and then Undo; 'today-tip-dismiss' closes the first-time tip.
  *
@@ -41,7 +44,7 @@ export const SCENARIO_PLAN = [
   { id: 'public:install', drive: [], browserOnly: true },
   { id: 'signed-in:today-default', drive: ['menu-open', 'running-pill-hidden'], currentRow: 'Today' },
   { id: 'signed-in:active-workout-session', drive: ['workout-header'] },
-  { id: 'signed-in:session-logger-strength-weight', drive: ['workout-v6-weight', 'workout-v6', 'keyboard-open'] },
+  { id: 'signed-in:session-logger-strength-weight', drive: ['workout-v6-weight', 'workout-v6', 'keyboard-open', 'session-pills'] },
   { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-tab-entry', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
   { id: 'signed-in:history-sessions-compact', drive: ['menu-open'], currentRow: 'History' },
   { id: 'signed-in:settings-default', drive: ['menu-open'], currentRow: 'Settings' },
@@ -69,6 +72,7 @@ export const SCENARIO_PLAN = [
   { id: 'dev:done-review', route: '/dev/done-history-v6?screen=done', assertions: [{ kind: 'selector', value: '[data-done-headline]' }, { kind: 'selector', value: '[data-done-numbers]' }], drive: ['done-screen'] },
   { id: 'dev:done-saved', route: '/dev/done-history-v6?screen=done&mode=saved', assertions: [{ kind: 'selector', value: '[data-done-headline]' }], drive: [] },
   { id: 'dev:history-v6', route: '/dev/done-history-v6?screen=history', assertions: [{ kind: 'selector', value: '[data-history-overview="v6"]' }, { kind: 'selector', value: '[data-history-compact-stats]' }], drive: ['history-v6'] },
+  { id: 'dev:history-delete-undo', route: '/dev/done-history-v6?screen=delete', assertions: [{ kind: 'selector', value: '[data-done-history-fixture="delete"]' }], drive: ['history-delete-undo', 'smoothness-reduced-motion'] },
   { id: 'dev:today-v6-first-time', route: '/dev/today-v6?state=first-time', assertions: [{ kind: 'selector', value: '[data-today-first-time-tip]' }], drive: ['today-tip-dismiss'] }
 ];
 

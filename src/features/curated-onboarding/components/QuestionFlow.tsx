@@ -16,6 +16,7 @@ import {
   applyFlowSafetyAcknowledgment,
   flowDayHint,
   flowSpreadDays,
+  getVisibleFlowQuestions,
   isFlowQuestionAnswered,
   toggleFlowMulti,
   type FlowAnswer,
@@ -26,6 +27,8 @@ import {
 } from "../flow.ts";
 import { CuratedInfoCard } from "./CuratedOnboardingPrimitives";
 import { FLOW_FOCUS_RING, FlowFrame } from "./FlowFrame";
+import { flowQuestionPosition, flowStepKind, rememberFlowPosition } from "./flowStepMemory";
+import { ScreenTransition } from "@/components/ui/ScreenTransition";
 import { screenHeaderTokens } from "@/components/ui/app/headerTokens";
 
 /** A single choice advances this long after the tap, so the chosen state is seen first. */
@@ -345,6 +348,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
   const answer = question.read(ctx);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const position = flowQuestionPosition(question.phase, getVisibleFlowQuestions(ctx, question.phase).findIndex((entry) => entry.id === question.id));
 
   // A timer left from the previous screen never fires on the next one.
   useEffect(() => {
@@ -490,6 +494,8 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
 
   return (
     <FlowFrame header={<FlowHeader progress={progress} onBack={onBack} />} dock={dock}>
+      {/* The heading, answers and dock-less body slide with the index; the sticky header above stays put (it only fades its bar). */}
+      <ScreenTransition key={question.id} kind={flowStepKind(position)} onEntered={() => rememberFlowPosition(position)}>
       <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} data-flow-screen="question" data-flow-question={question.id} className="min-h-[60dvh]">
         <p className="text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-accent-text-rgb))]" data-flow-section-label="true">
           {progress.label.split(" · ")[0]} <span className="font-medium text-[rgb(var(--ds-muted-rgb))]">· {progress.label.split(" · ")[1]}</span>
@@ -502,6 +508,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
         ) : null}
         <div className="mt-4">{body}</div>
       </div>
+      </ScreenTransition>
     </FlowFrame>
   );
 }

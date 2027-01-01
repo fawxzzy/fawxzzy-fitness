@@ -11,6 +11,8 @@ export type AppBootPreferences = {
   theme?: AppThemeSettings | null;
   ambientTheme?: AmbientThemeName | null;
   displayMode?: AppBootDisplayMode | null;
+  /** Haptic feedback switch (v6 PR 11). Absent means ON; only an explicit false turns it off. */
+  haptics?: boolean | null;
   updatedAt: string;
 };
 
@@ -19,6 +21,7 @@ export type AppBootPreferencesUpdate = {
   theme?: AppThemeSettings | null;
   ambientTheme?: AmbientThemeName | null;
   displayMode?: AppBootDisplayMode | null;
+  haptics?: boolean | null;
   updatedAt?: string;
 };
 
@@ -158,6 +161,10 @@ function sanitizeAppBootPreferences(value: unknown): AppBootPreferences | null {
     return null;
   }
 
+  if ("haptics" in record && record.haptics !== null && record.haptics !== undefined && typeof record.haptics !== "boolean") {
+    return null;
+  }
+
   const nextPreferences: AppBootPreferences = {
     version: APP_BOOT_PREFERENCES_VERSION,
     updatedAt: record.updatedAt as string,
@@ -177,6 +184,10 @@ function sanitizeAppBootPreferences(value: unknown): AppBootPreferences | null {
 
   if (record.displayMode !== null && record.displayMode !== undefined) {
     nextPreferences.displayMode = record.displayMode as AppBootDisplayMode;
+  }
+
+  if (typeof record.haptics === "boolean") {
+    nextPreferences.haptics = record.haptics;
   }
 
   return nextPreferences;
@@ -206,6 +217,10 @@ export function serializeAppBootPreferences(preferences: AppBootPreferences) {
 
   if (preferences.displayMode) {
     payload.displayMode = preferences.displayMode;
+  }
+
+  if (typeof preferences.haptics === "boolean") {
+    payload.haptics = preferences.haptics;
   }
 
   return JSON.stringify(payload);
@@ -327,6 +342,9 @@ export function mergeAppBootPreferences(
   const displayMode = "displayMode" in update
     ? update.displayMode
     : current?.displayMode;
+  const haptics = "haptics" in update
+    ? update.haptics
+    : current?.haptics;
 
   if (themeSelection && isAppThemeSelectionId(themeSelection)) {
     nextPreferences.themeSelection = themeSelection;
@@ -342,6 +360,10 @@ export function mergeAppBootPreferences(
 
   if (displayMode && isAppBootDisplayMode(displayMode)) {
     nextPreferences.displayMode = displayMode;
+  }
+
+  if (typeof haptics === "boolean") {
+    nextPreferences.haptics = haptics;
   }
 
   writeStoredAppBootPreferences(nextPreferences, args.storage);

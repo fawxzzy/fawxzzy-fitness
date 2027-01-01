@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { SkeletonList } from "@/components/ui/Skeleton";
 import { acquireLoaderWait } from "@/lib/app-loader-controller";
 import { startLoadingDiagnosticGate } from "@/lib/loading-diagnostics";
 import { getRouteLoadingDiagnosticTimeoutMs, type RouteLoadingVariant } from "@/lib/route-loading";
@@ -63,12 +64,31 @@ export function RouteLoading({
   return null;
 }
 
-export function RouteTabLoading() {
+/** Placeholder shapes a tab shows while its route renders (v6 PR 11): the card or row the content will become. */
+export type RouteSkeletonSpec = { kind: "rows" | "cards"; label: string; count?: number };
+
+/**
+ * The tab route wait. It registers the one loader wait (the host decides whether the overlay shows) and, when a
+ * `skeleton` is given, also draws the placeholder shapes in the page, so a load shorter than the loader's delay shows
+ * the shape of the screen instead of a blank one. The shapes pulse and stop under reduced motion (Skeleton.tsx).
+ */
+export function RouteTabLoading({ skeleton }: { skeleton?: RouteSkeletonSpec }) {
   return (
-    <RouteLoading
-      label="Loading…"
-      gateName="route.tab-loading"
-      blockingReason="Waiting for the selected tab route to render."
-    />
+    <>
+      <RouteLoading
+        label="Loading…"
+        gateName="route.tab-loading"
+        blockingReason="Waiting for the selected tab route to render."
+      />
+      {skeleton ? (
+        <SkeletonList
+          label={skeleton.label}
+          count={skeleton.count ?? 3}
+          variant={skeleton.kind === "cards" ? "card" : "row"}
+          className="px-4 pt-4"
+          data-route-skeleton={skeleton.kind}
+        />
+      ) : null}
+    </>
   );
 }

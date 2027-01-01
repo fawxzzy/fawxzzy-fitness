@@ -30,10 +30,13 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export function CountUpNumber({
   value,
   className,
+  format = String,
   "data-testid": testId,
 }: {
   value: number;
   className?: string;
+  /** How a whole number is written (default plain digits; the done screen passes thousands separators). */
+  format?: (value: number) => string;
   "data-testid"?: string;
 }) {
   const reduceMotion = useReducedMotion();
@@ -51,9 +54,9 @@ export function CountUpNumber({
       shownRef.current = next;
       // Write into React's own text node (not `textContent`, which would swap it for a node React does not know).
       if (node.firstChild) {
-        node.firstChild.nodeValue = String(next);
+        node.firstChild.nodeValue = format(next);
       } else {
-        node.textContent = String(next);
+        node.textContent = format(next);
       }
     };
 
@@ -73,6 +76,7 @@ export function CountUpNumber({
       controls.stop();
       setText(safeValue);
     };
+    // `format` is a stable module-level function at every call site; it is not a dependency on purpose.
   }, [reduceMotion, safeValue]);
 
   return (
@@ -82,7 +86,7 @@ export function CountUpNumber({
       data-testid={testId}
       className={cn("inline-block min-w-[2ch] tabular-nums", className)}
     >
-      {safeValue}
+      {format(safeValue)}
     </span>
   );
 }
