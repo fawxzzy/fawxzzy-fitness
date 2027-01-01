@@ -22,6 +22,9 @@ import { HISTORY_CACHE_SCHEMA_VERSION, type HistoryCacheSnapshot } from "@/lib/o
 import { QA_LLEL_VISIBILITY_COOKIE, resolveQaLlelVisibilityOverride } from "@/lib/qa-data-visibility";
 import { supabaseServer } from "@/lib/supabase/server";
 import { HistorySessionsClient } from "./HistorySessionsClient";
+import { HistoryOverviewV6 } from "@/components/history/HistoryOverviewV6";
+import { buildHistoryOverviewV6, type HistoryOverviewV6 as HistoryOverviewData } from "@/lib/history-overview-v6";
+import { loadHistoryOverviewSessions } from "@/lib/history-overview-v6-loader";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +114,16 @@ export default async function HistoryPage(
       );
     }
 
+    // v6 History overview: a bounded second read. Any failure just hides the block; the workout list below still renders.
+    const overviewNow = new Date().toISOString();
+    let overview: HistoryOverviewData | null = null;
+    if (!(await isHistoryPreviewActiveForRequest())) {
+      const overviewSessions = await loadHistoryOverviewSessions({ supabase: await supabaseServer(), userId: user.id, now: overviewNow });
+      overview = overviewSessions
+        ? buildHistoryOverviewV6({ sessions: overviewSessions, now: overviewNow, timeZone: state.data.weeklyProgress.timezone || "America/New_York" })
+        : null;
+    }
+
     const historySnapshot: HistoryCacheSnapshot = {
       schemaVersion: HISTORY_CACHE_SCHEMA_VERSION,
       userId: user.id,
@@ -141,6 +154,7 @@ export default async function HistoryPage(
         activeTab="sessions"
       >
         <LoadingDiagnosticsClientBridge entries={diagnostics.snapshot()} />
+        {overview ? <HistoryOverviewV6 overview={overview} /> : null}
         <HistorySessionsClient
           sessions={state.data.sessionItems}
           filterOptions={state.data.filterOptions}

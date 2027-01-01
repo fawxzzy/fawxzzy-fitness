@@ -82,3 +82,15 @@ test("plain words and empty states", () => {
   const text = JSON.stringify(empty) + buildCompareText(5, 4).text;
   assert.doesNotMatch(text, /volume|1RM|cycle review/i);
 });
+
+test("workout card stats line and plan percent", async () => {
+  const { buildWorkoutCardStatsLine, planPercent } = await import("@/lib/history-overview-v6");
+  assert.equal(
+    buildWorkoutCardStatsLine({ exerciseCount: 5, setCount: 15, durationLabel: "52m", totalVolume: 8420, volumeUnit: "lbs" }),
+    "5 exercises \u00b7 15 sets \u00b7 52m \u00b7 8,420 lb lifted",
+  );
+  assert.equal(buildWorkoutCardStatsLine({ exerciseCount: 1, setCount: 1, durationLabel: null, totalVolume: 0 }), "1 exercise \u00b7 1 set");
+  assert.equal(planPercent(0.86), 86);
+  assert.equal(planPercent(1.4), 100);
+  assert.equal(planPercent(undefined), null);
+});

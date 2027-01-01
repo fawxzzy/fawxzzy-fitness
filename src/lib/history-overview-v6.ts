@@ -192,3 +192,25 @@ export function buildHistoryOverviewV6(args: {
     badges,
   };
 }
+
+/** The workout-card stats line: exercises, sets, time, weight lifted. Parts with no data are left out. */
+export function buildWorkoutCardStatsLine(input: {
+  exerciseCount: number;
+  setCount: number;
+  durationLabel: string | null;
+  totalVolume: number;
+  volumeUnit?: string | null;
+}): string {
+  const parts: string[] = [];
+  if (input.exerciseCount > 0) parts.push(`${input.exerciseCount} ${input.exerciseCount === 1 ? "exercise" : "exercises"}`);
+  if (input.setCount > 0) parts.push(`${input.setCount} ${input.setCount === 1 ? "set" : "sets"}`);
+  if (input.durationLabel) parts.push(input.durationLabel);
+  if (input.totalVolume > 0) parts.push(`${Math.round(input.totalVolume).toLocaleString("en-US")} ${input.volumeUnit === "kg" ? "kg" : "lb"} lifted`);
+  return parts.join(" \u00b7 ");
+}
+
+/** How much of the plan was done, 0 to 100, from a 0 to 1 completion rate. Null when unknown. */
+export function planPercent(completionRate: number | null | undefined): number | null {
+  if (typeof completionRate !== "number" || !Number.isFinite(completionRate)) return null;
+  return Math.max(0, Math.min(100, Math.round(completionRate * 100)));
+}
