@@ -53,6 +53,8 @@ const COMPACT_SESSION: SessionSummary = {
   totalVolume: 8420,
   volumeUnit: "lbs",
   completionRate: 0.86,
+  prCounts: { reps: 0, weight: 0, total: 0 },
+  prLabel: "",
 } as unknown as SessionSummary;
 
 export function DoneHistoryFixtureClient({ screen, mode, overview }: { screen: "done" | "history"; mode: "review" | "saved"; overview: HistoryOverviewData }) {
