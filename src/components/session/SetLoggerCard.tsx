@@ -19,9 +19,7 @@ import {
 } from "@/lib/offline/set-log-reconciliation";
 import { buildSessionDraftStorageKey, isOfflineSnapshotStale } from "@/lib/offline/client-storage";
 import { useToast } from "@/components/ui/ToastProvider";
-import { ConfirmDestructiveModal } from "@/components/ui/ConfirmDestructiveModal";
 import {
-  LoggedSetDeleteButton,
   LoggerPrimaryLogButton,
   LoggerToggleChip,
 } from "@/components/session/SetLoggerControls";
@@ -32,8 +30,10 @@ import { usesBigSteppers } from "@/components/session/workoutStepping";
 import { appTokens } from "@/components/ui/app/tokens";
 import { MeasurementPanelV2, type MeasurementPanelAuxiliaryField } from "@/components/ui/measurements/MeasurementPanelV2";
 import { WorkoutEntrySection } from "@/components/ui/workout-entry/EntrySection";
-import { LoggedSetSummaryRow } from "@/components/ui/workout-entry/LoggedSetSummaryRow";
-import { VerticalScrollHint } from "@/components/ui/VerticalScrollHint";
+import { WorkoutSetList } from "@/components/session/WorkoutSetList";
+import { buildSetListRows, formatRepsWeightTarget } from "@/components/session/setListRows";
+import { createDeferredCommitQueue } from "@/components/session/deferredCommit";
+import { useWorkoutSetFeel } from "@/components/session/workoutSetFeelContext";
 import { tapFeedbackClass } from "@/components/ui/interactionClasses";
 import { formatDurationClock } from "@/lib/duration";
 import { getLiveSetInputOrder, type LiveSetMetricFlags } from "@/lib/live-set-input-order";
@@ -63,6 +63,9 @@ import {
 } from "@/lib/session-feedback-ui";
 import { normalizeSessionCopilotFeedbackEffort, normalizeSessionCopilotFeedbackNote, normalizeSessionCopilotFeedbackSignal, type SessionCopilotFeedbackSignal } from "@/lib/session-copilot-feedback";
 import { type AddSetPayload, type AddSetActionResult, FAILURE_NOTE_SENTINEL, type SessionLoggerDraftQuickLogPayload, type SessionLoggerDraftFormState, type SessionLoggerDraftState, type SessionLoggerFormState, areLoggerFormStatesEqual, parseDurationInput, formatDurationInput, type DisplaySet, type AnimatedDisplaySet, type SetLoggerSeedSet, mergeDisplaySets, toDisplaySet, formatLoggedSetRowLabel, getSessionSummaryItems, deriveLiveTargetMetrics, deriveDraftMetricPresence } from "./sessionLoggerModel";
+
+/** How long a deleted set waits for Undo before the delete is sent. */
+const UNDO_DELETE_WINDOW_MS = 5000;
 
 export function SetLoggerCard({
   userId,
@@ -229,7 +232,13 @@ export function SetLoggerCard({
   const [sets, setSets] = useState<DisplaySet[]>(() => initialSets.map(toDisplaySet));
   const [animatedSets, setAnimatedSets] = useState<AnimatedDisplaySet[]>(() => initialSets.map(toDisplaySet));
   const [deletingSetIds, setDeletingSetIds] = useState<string[]>([]);
-  const [confirmDeleteSet, setConfirmDeleteSet] = useState<{ set: DisplaySet; index: number } | null>(null);
+  // Delete with Undo (v6 PR 8): the row hides at once, the real delete runs after the Undo window, Undo cancels it.
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
+  const deferredDeletesRef = useRef(createDeferredCommitQueue());
+  const [justLoggedId, setJustLoggedId] = useState<string | null>(null);
+  const justLoggedTimerRef = useRef<number | null>(null);
+  const previousSetIdsRef = useRef<{ sessionExerciseId: string; ids: Set<string> } | null>(null);
+  const workoutFeel = useWorkoutSetFeel();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isMetricsExpanded, setIsMetricsExpanded] = useState(false);
   const [copilotSignalState, setCopilotSignalState] = useState<SessionCopilotFeedbackSignal | null>(
@@ -1387,6 +1396,67 @@ export function SetLoggerCard({
     }
   }
 
+  const handleDeleteSetRef = useRef(handleDeleteSet);
+  handleDeleteSetRef.current = handleDeleteSet;
+
+  const handleDeleteWithUndo = useCallback((stableId: string, displayNumber: number) => {
+    const target = latestSetsRef.current.find((item) => item.stableId === stableId);
+    if (!target || deferredDeletesRef.current.has(stableId)) {
+      return;
+    }
+    const noun = useIntervalLanguage ? "Interval" : "Set";
+    setPendingDeleteIds((current) => (current.includes(stableId) ? current : [...current, stableId]));
+    deferredDeletesRef.current.schedule(stableId, () => {
+      setPendingDeleteIds((current) => current.filter((item) => item !== stableId));
+      void handleDeleteSetRef.current(target);
+    }, UNDO_DELETE_WINDOW_MS);
+    toast.info(target.is_warmup ? "Warm-up deleted." : `${noun} ${displayNumber} deleted.`, {
+      durationMs: UNDO_DELETE_WINDOW_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (deferredDeletesRef.current.cancel(stableId)) {
+            setPendingDeleteIds((current) => current.filter((item) => item !== stableId));
+          }
+        },
+      },
+    });
+  }, [toast, useIntervalLanguage]);
+
+  // Leaving the screen commits every delete still waiting, so an unfinished Undo window never loses the person's choice.
+  useEffect(() => {
+    const queue = deferredDeletesRef.current;
+    return () => {
+      queue.flushAll();
+      if (justLoggedTimerRef.current !== null) window.clearTimeout(justLoggedTimerRef.current);
+    };
+  }, []);
+
+  // A set that just landed pops once and becomes the set "How was it?" talks about (per-set feel).
+  const reportLoggedRef = useRef(workoutFeel.reportLogged);
+  reportLoggedRef.current = workoutFeel.reportLogged;
+  useEffect(() => {
+    const ids = new Set(animatedSets.map((item) => item.stableId));
+    const previous = previousSetIdsRef.current;
+    previousSetIdsRef.current = { sessionExerciseId, ids };
+    if (!previous || previous.sessionExerciseId !== sessionExerciseId) {
+      return;
+    }
+    const fresh = animatedSets.filter((item) => {
+      if (previous.ids.has(item.stableId)) return false;
+      const loggedAtMs = item.logged_at ? Date.parse(item.logged_at) : Number.NaN;
+      return Boolean(item.pending || item.queueStatus) || (Number.isFinite(loggedAtMs) && Date.now() - loggedAtMs < 15000);
+    });
+    const newest = fresh[fresh.length - 1];
+    if (!newest) {
+      return;
+    }
+    setJustLoggedId(newest.stableId);
+    reportLoggedRef.current(sessionExerciseId, newest.stableId);
+    if (justLoggedTimerRef.current !== null) window.clearTimeout(justLoggedTimerRef.current);
+    justLoggedTimerRef.current = window.setTimeout(() => setJustLoggedId((current) => (current === newest.stableId ? null : current)), 700);
+  }, [animatedSets, sessionExerciseId]);
+
   const handleToggleWarmup = useCallback(() => {
     const nextWarmup = !resolvedIsWarmup;
     setIsWarmup(nextWarmup);
@@ -1683,74 +1753,57 @@ export function SetLoggerCard({
     || normalizeSessionCopilotFeedbackNote(copilotNoteState) !== committedCopilotNoteRef.current
     || selectedEffortValue !== committedCopilotEffortRef.current;
 
-  const loggedSetList = sets.length > 0 ? (
-    <div
-      className={cn(
-        appTokens.currentSessionLoggerSetList,
-        "relative min-h-0 overflow-hidden rounded-[0.95rem]",
-      )}
-      data-testid="set-logger-set-list"
-    >
-      <VerticalScrollHint scrollClassName="filter-scroll-viewport max-h-[10.1rem] py-1">
-        <ul className={cn(appTokens.currentSessionFocusList, "text-sm")}>
-          {animatedSets.map((set, index) => {
-            const isDeletePending = deletingSetIds.includes(set.stableId);
-            return (
-            <li
-              key={set.stableId}
-              className={[
-                "origin-top transition-all duration-75 ease-out motion-reduce:transition-none",
-                set.isLeaving
-                  ? "pointer-events-none max-h-0 scale-[0.98] opacity-0"
-                  : "max-h-28 scale-100 opacity-100",
-              ].join(" ")}
-              aria-hidden={set.isLeaving ? "true" : undefined}
-            >
-              <LoggedSetSummaryRow
-                label={formatLoggedSetRowLabel({
-                  index,
-                  isWarmup: set.is_warmup,
-                  useIntervalLanguage,
-                })}
-                summary=""
-                balanceActionSpace
-                showBottomSeparator
-                summaryItems={getSessionSummaryItems({
-                  reps: set.reps,
-                  weight: set.weight,
-                  weightUnit: set.weight_unit ?? unitLabel,
-                  durationSeconds: set.duration_seconds,
-                  distance: set.distance,
-                  distanceUnit: set.distance_unit,
-                  calories: set.calories,
-                  failure: !set.is_warmup && set.notes === FAILURE_NOTE_SENTINEL,
-                  isWarmup: set.is_warmup,
-                  queueStatus: set.queueStatus,
-                  pending: set.pending,
-                  emptyLabel: "No measurements",
-                  includeWarmupTag: false,
-                })}
-                actionClassName="items-center self-center bg-transparent pl-2 pr-0"
-                action={(
-                  <LoggedSetDeleteButton
-                    ariaLabel={`Delete ${useIntervalLanguage ? "interval" : "set"} ${index + 1}`}
-                    pending={isDeletePending}
-                    inactive={Boolean(set.isLeaving)}
-                    onPress={() => setConfirmDeleteSet({ set, index })}
-                  />
-                )}
-              />
-            </li>
-            );
-          })}
-        </ul>
-      </VerticalScrollHint>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 bottom-0 h-px rounded-full bg-[rgb(var(--accent-divider-rgb)/0.82)]"
-      />
-    </div>
-  ) : null;
+  const setListRows = buildSetListRows({
+    sets: animatedSets.map((item) => ({ stableId: item.stableId, isWarmup: item.is_warmup })),
+    hiddenIds: new Set(pendingDeleteIds),
+    feels: workoutFeel.feels,
+    flags: workoutFeel.flags,
+    justLoggedId,
+    plannedSets: targetSetsMax ?? targetSetsMin ?? null,
+    targetLabelFor: (absoluteIndex) => formatRepsWeightTarget(
+      resolveSetFlowQuickLogTarget(setFlowQuickLogTargets, absoluteIndex, fallbackQuickLogTarget)
+        ?? (absoluteIndex === sets.length ? toQuickLogTargetFromSuggestedValues(targetHint.suggestedValues) : null),
+      unitLabel,
+    ),
+  });
+  const loggedSetSummaryFor = (stableId: string) => {
+    const set = animatedSets.find((item) => item.stableId === stableId);
+    if (!set) {
+      return "";
+    }
+    const isFailure = !set.is_warmup && set.notes === FAILURE_NOTE_SENTINEL;
+    const hasOtherMetrics = [set.duration_seconds, set.distance, set.calories].some((value) => (value ?? 0) > 0);
+    const repsWeight = hasOtherMetrics ? null : formatRepsWeightTarget({
+      repsMax: set.reps > 0 ? set.reps : undefined,
+      weightMax: set.weight > 0 ? set.weight : undefined,
+      weightUnit: set.weight_unit ?? undefined,
+    }, unitLabel);
+    const text = repsWeight ?? getSessionSummaryItems({
+      reps: set.reps,
+      weight: set.weight,
+      weightUnit: set.weight_unit ?? unitLabel,
+      durationSeconds: set.duration_seconds,
+      distance: set.distance,
+      distanceUnit: set.distance_unit,
+      calories: set.calories,
+      failure: false,
+      isWarmup: set.is_warmup,
+      queueStatus: set.queueStatus,
+      pending: set.pending,
+      emptyLabel: "No measurements",
+      includeWarmupTag: false,
+    }).join(" · ");
+    return isFailure ? `${text} · Failure` : text;
+  };
+  const loggedSetList = (
+    <WorkoutSetList
+      rows={setListRows}
+      summaryFor={loggedSetSummaryFor}
+      deletingIds={deletingSetIds}
+      onDelete={handleDeleteWithUndo}
+      deleteLabelNoun={useIntervalLanguage ? "interval" : "set"}
+    />
+  );
 
   return (
     <div
@@ -1891,23 +1944,6 @@ export function SetLoggerCard({
 
         {attachedLoggerActionStrip}
       </div>
-      <ConfirmDestructiveModal
-        open={confirmDeleteSet !== null}
-        titleVariant="raw"
-        title={confirmDeleteSet ? `Delete ${useIntervalLanguage ? "interval" : "set"} ${confirmDeleteSet.index + 1}?` : "Delete set?"}
-        consequenceText="It is removed from this workout."
-        confirmLabel="Delete"
-        confirmActionLabel="Delete"
-        cancelLabel="Keep"
-        onCancel={() => setConfirmDeleteSet(null)}
-        onConfirm={() => {
-          const target = confirmDeleteSet;
-          setConfirmDeleteSet(null);
-          if (target) {
-            void handleDeleteSet(target.set);
-          }
-        }}
-      />
     </div>
   );
 }

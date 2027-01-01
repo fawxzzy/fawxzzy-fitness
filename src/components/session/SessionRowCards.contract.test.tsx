@@ -336,7 +336,7 @@ test("feedback prompt: 44px effort and signal buttons, 11px text, named groups, 
   assert.doesNotMatch(source, /h-6 w-6|h-7 |text-\[(9|10)px\]|overflow-x-auto/);
 });
 
-test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set primary, trash + confirm, no red inline error", () => {
+test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set primary, trash + Undo, no red inline error", () => {
   const timers = readSource("./SetLoggerCard.tsx");
 
   assert.doesNotMatch(timers, /<GlowSwitch/, "sliding switches clipped at the card edge; chips replace them");
@@ -344,8 +344,11 @@ test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set pri
   assert.doesNotMatch(timers, /exerciseTimerVisible|onExerciseTimerVisibilityChange|ariaLabel="Exercise timer"/, "no Timer chip in the logger");
   assert.match(timers, /<LoggerPrimaryLogButton/);
   assert.match(timers, /\swrapHorizontalFields\s/, "the logger opts into the wrapping field grid");
-  assert.match(timers, /onPress=\{\(\) => setConfirmDeleteSet\(\{ set, index \}\)\}/, "Delete asks first");
-  assert.match(timers, /<ConfirmDestructiveModal[\s\S]*confirmActionLabel="Delete"[\s\S]*cancelLabel="Keep"/);
+  // v6 PR 8 (handoff 3.5): delete no longer asks first; the row hides and a notice offers Undo until the delete is sent.
+  assert.match(timers, /onDelete=\{handleDeleteWithUndo\}/, "the set list deletes through the Undo path");
+  assert.match(timers, /label: "Undo"/, "the delete notice carries Undo");
+  assert.doesNotMatch(timers, /ConfirmDestructiveModal|setConfirmDeleteSet/, "no confirm dialog on delete set any more");
+  assert.match(readSource("./WorkoutSetList.tsx"), /<LoggedSetDeleteButton/, "the 44px trash stays on each done row");
   assert.doesNotMatch(timers, /routineEditorAutosaveErrorText/, "no red error line under the logger");
   assert.match(timers, /data-logger-invalid=\{error \? "true" : undefined\}/, "neutral outline marker while a value is invalid");
   assert.doesNotMatch(timers, /error \? "border-\[rgb\(var\(--danger/);
