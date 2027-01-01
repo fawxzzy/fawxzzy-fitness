@@ -124,7 +124,7 @@ export type WorkingWeightApplyResult = {
   changes: WorkingWeightChange[];
   templateChanges: WorkingWeightTemplateChange[];
   /** The open workout's own target for this exercise, as it was before (for Undo), or null when it was not changed. */
-  sessionFrom: { weightMin: number | null; weightMax: number | null; weightUnit: string | null } | null;
+  sessionFrom: { weight: number | null; weightMin: number | null; weightMax: number | null } | null;
   todayUpdated: boolean;
   /** True when the same change had already been saved (a double tap), so nothing was written twice. */
   alreadyApplied: boolean;
