@@ -115,6 +115,10 @@ const HANDOFF_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]
 // 0.85/1.15 split above wrapped "Change my answers" to two lines at 393px.
 const REVEAL_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,1fr)_minmax(0,1fr)]";
 
+// The CI runner draws the system font wider than a Windows dev machine, so two 17-to-19-letter labels wrapped there; a smaller size and
+// tighter padding keep both on one line in every engine.
+const DOCK_LABEL_FIT_CLASS_NAME = "!px-1 !text-[0.8125rem] !tracking-normal";
+
 type SaveState = "idle" | "saving" | "saved" | "error";
 type CompletionSource = "fresh" | "resumed";
 
@@ -629,7 +633,7 @@ export function CuratedOnboardingShell({
     <BottomDockButton
       type="button"
       intent="positive"
-      className="!px-2"
+      className={DOCK_LABEL_FIT_CLASS_NAME}
       disabled={(previewOnly && !previewHandoff) || !generatedPlan || state.lifecycle.generationStatus !== "ready" || layoutBusy}
       loading={generationIsLoading}
       loadingLabel={isCreatingDraft ? "Starting your plan" : "Building your plan"}
@@ -645,7 +649,7 @@ export function CuratedOnboardingShell({
     </BottomDockButton>
   );
   const changeAnswersButton = (
-    <BottomDockButton type="button" intent="toggleInactive" className="!px-2" disabled={layoutBusy} onClick={handleEditSetup}>
+    <BottomDockButton type="button" intent="toggleInactive" className={DOCK_LABEL_FIT_CLASS_NAME} disabled={layoutBusy} onClick={handleEditSetup}>
       Change my answers
     </BottomDockButton>
   );
