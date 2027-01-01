@@ -168,7 +168,7 @@ export function PlanRevealView({ plan, foodNotes, layoutChoices, selectedLayout,
       {foodNotes ? (
         <Item variants={itemVariants} className="space-y-2" data-plan-food="true">
           <h3 className="px-1 text-ds-headline text-ds-ink">
-            Food notes <small className="ml-1 text-ds-caption font-normal text-ds-muted">general guidance, not medical advice</small>
+            Food notes <small className="block text-ds-caption font-normal text-ds-muted">general guidance, not medical advice</small>
           </h3>
           <div className="space-y-2 rounded-ds-card bg-ds-s1 px-4 py-3">
             {foodNotes.map((line) => (
