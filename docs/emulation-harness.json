@@ -6,7 +6,7 @@
     "grantsRealEffects": false
   },
   "stateJump": {
-    "entry": "/dev/mobile-regression?scenario=<id> and /dev/auth-screen-lab?screen=<id>",
+    "entry": "/dev/mobile-regression?scenario=<id> and /dev/auth-screen-lab?screen=<id>, /dev/today-v6?state=<id>",
     "index": "scripts/qa/visual-fitness-state-registry.mjs"
   },
   "mockServer": {
