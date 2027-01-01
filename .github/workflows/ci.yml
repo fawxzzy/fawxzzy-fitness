@@ -86,6 +86,7 @@ jobs:
           node --import ./scripts/register-test-aliases.mjs --test src/lib/routine-day-exercise-timer.test.ts src/components/session/ExerciseTimerSetup.test.tsx tests/routine-day-exercise-timer-copy.contract.test.ts tests/routine-day-exercise-timer-copy-actions.test.mjs
           npm run test:card-system
           npm run test:dom
+          node --import ./scripts/register-test-aliases.mjs --test src/lib/today-week.test.ts src/lib/today-week-prefs.test.ts src/lib/today-day-stats.test.ts src/app/today/TodayV6Copy.contract.test.ts tests/dom/today-v6.dom.test.tsx
           node --import ./scripts/register-test-aliases.mjs --test src/lib/body-map-muscles.test.ts src/components/body-map/body-map.contract.test.ts tests/dom/body-map.dom.test.tsx
           node --import ./scripts/register-test-aliases.mjs --test src/lib/action-error-copy.test.ts src/lib/history-weekly-progress.test.ts src/components/history/HistoryRetentionDisclosure.contract.test.ts tests/dom/history-filters.dom.test.tsx tests/dom/history-session-delete.dom.test.tsx
 

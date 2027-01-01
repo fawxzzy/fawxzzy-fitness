@@ -21,6 +21,8 @@
  * 'plan-start' ("Start with this plan"), 'plan-change-answers' ("Change my answers"), 'plan-reduced-motion' (no stagger, no ring).
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
+ * 'today-week-tap' taps another day in the week strip and checks it is selected (then puts it back); 'today-skip-undo' and
+ * 'today-shift-undo' press Skip it / Shift my week on the missed card and then Undo; 'today-tip-dismiss' closes the first-time tip.
  *
  * A plan entry normally names a registry state. An entry with its own `route` and `assertions` (id `dev:<name>`) is a
  * /dev fixture page that is not a visual-registry state: adding it to the registry would move the pinned catalog counts,
@@ -45,7 +47,12 @@ export const SCENARIO_PLAN = [
   { id: 'dev:plan-building', route: '/dev/curated-onboarding?handoff=building', assertions: [{ kind: 'selector', value: '[data-plan-building]' }], drive: ['plan-building'] },
   { id: 'dev:plan-reveal', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-reveal', 'plan-layout', 'plan-start', 'plan-reduced-motion'] },
   { id: 'dev:plan-change-answers', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-change-answers'] },
-  { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] }
+  { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] },
+  { id: 'dev:today-v6-normal', route: '/dev/today-v6?state=normal', assertions: [{ kind: 'selector', value: '[data-today-v6-fixture="normal"]' }, { kind: 'selector', value: '[data-today-day-block]' }], drive: ['today-week-tap'] },
+  { id: 'dev:today-v6-missed', route: '/dev/today-v6?state=missed', assertions: [{ kind: 'selector', value: '[data-today-missed-card]' }], drive: ['today-skip-undo', 'today-shift-undo'] },
+  { id: 'dev:today-v6-resume', route: '/dev/today-v6?state=resume', assertions: [{ kind: 'selector', value: '[data-today-day-block]' }], drive: [] },
+  { id: 'dev:today-v6-rest', route: '/dev/today-v6?state=rest', assertions: [{ kind: 'selector', value: '[data-today-rest-card]' }], drive: [] },
+  { id: 'dev:today-v6-first-time', route: '/dev/today-v6?state=first-time', assertions: [{ kind: 'selector', value: '[data-today-first-time-tip]' }], drive: ['today-tip-dismiss'] }
 ];
 
 /** Resolves the plan against the registry. Throws when a planned id is not in the registry (the index cannot drift). */
