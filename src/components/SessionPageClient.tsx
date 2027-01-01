@@ -7,7 +7,13 @@ import { SessionExerciseFocus, type SessionExerciseFocusItem } from "@/component
 import { SessionHeaderControls } from "@/components/SessionHeaderControls";
 import { buildSessionFinishedDetails, buildSessionFinishedFacts, SessionFinishedCard, type SessionFinishedExercise } from "@/components/session/SessionRowCards";
 import { toSessionSummarySets } from "@/components/session/sessionSummary";
-import { RestTimer, useRestTimer } from "@/components/session/RestTimer";
+import Link from "next/link";
+import { useRestTimer } from "@/components/session/RestTimer";
+import { WorkoutDockBar } from "@/components/session/WorkoutDockBar";
+import { WorkoutDockProvider } from "@/components/session/workoutDock";
+import { WorkoutSetFeelProvider } from "@/components/session/workoutSetFeelContext";
+import { SetFeelPersistence, type UpdateSetFeelAction } from "@/components/session/SetFeelPersistence";
+import type { SetFeel, SetFlag } from "@/components/session/setListRows";
 import { BottomActionSplit } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton, BottomDockLink } from "@/components/layout/BottomDockButton";
 import { ContentRail } from "@/components/layout/ContentRail";
@@ -112,6 +118,9 @@ export function SessionPageClient({
   updateSessionExerciseCopilotFeedbackAction,
   updateSessionExerciseProgressionAction,
   updateSessionExerciseTimerAction,
+  updateSetFeelAction,
+  initialSetFeels,
+  initialSetFlags,
   disableDraftPersistence = false,
 }: {
   userId: string;
@@ -137,6 +146,10 @@ export function SessionPageClient({
   deleteSetAction: (payload: { sessionId: string; sessionExerciseId: string; setId: string }) => Promise<ActionResult>;
   updateSessionExerciseCopilotFeedbackAction?: CopilotFeedbackUpdateAction;
   updateSessionExerciseProgressionAction: ProgressionUpdateAction;
+  /** Saves per-set feel. Passed only while the feel flag is on (src/lib/session-set-feel-flag.ts); absent = nothing is saved. */
+  updateSetFeelAction?: UpdateSetFeelAction;
+  initialSetFeels?: Readonly<Record<string, SetFeel>>;
+  initialSetFlags?: Readonly<Record<string, SetFlag>>;
   updateSessionExerciseTimerAction?: (payload: {
     sessionId: string;
     sessionExerciseId: string;
@@ -240,8 +253,32 @@ export function SessionPageClient({
     )),
     [hasExercises],
   );
-  const sessionActions = useMemo(
-    () => isSessionCompleted ? (
+  // Finish (narrow, left of Log set in the v6 dock). Submits the hidden form in renderSessionActions.
+  const finishButton = (
+    <BottomDockButton
+      type="submit"
+      intent="positive"
+      className="!min-h-[44px]"
+      loading={isFinishing}
+      onClick={(event) => {
+        if (finishInFlightRef.current) {
+          event.preventDefault();
+          return;
+        }
+        // One tap (plain submit) when every planned set is logged; a confirm sheet only when some are unfinished.
+        const check = buildSessionFinishCheck({ exercises, live: liveProgressRef.current });
+        if (check.needsConfirm) {
+          event.preventDefault();
+          setFinishConfirm(check);
+        }
+      }}
+    >
+      Finish
+    </BottomDockButton>
+  );
+  // `row` is the action row the dock builds (Finish + Log set N, or add + Finish); the Finish form wraps it here.
+  const renderSessionActions = (row: import("react").ReactNode) =>
+    isSessionCompleted ? (
       // Post-workout summary dock: "View in History" opens this session's History detail, "Done" returns to Today.
       <BottomActionSplit
         secondary={(
@@ -302,45 +339,22 @@ export function SessionPageClient({
       >
         <input type="hidden" name="sessionId" value={sessionId} />
         <input type="hidden" name="durationSeconds" value={String(durationSeconds)} />
-        <BottomActionSplit
-          secondary={quickAddAction}
-          primary={(
-            <BottomDockButton
-              type="submit"
-              intent="positive"
-              className="!min-h-[44px]"
-              loading={isFinishing}
-              onClick={(event) => {
-                if (finishInFlightRef.current) {
-                  event.preventDefault();
-                  return;
-                }
-                // One tap (plain submit) when every planned set is logged; a confirm sheet only when some are unfinished.
-                const check = buildSessionFinishCheck({ exercises, live: liveProgressRef.current });
-                if (check.needsConfirm) {
-                  event.preventDefault();
-                  setFinishConfirm(check);
-                }
-              }}
-            >
-              Finish
-            </BottomDockButton>
-          )}
-        />
+        {row}
       </form>
-    ),
-    [durationSeconds, exercises, isFinishing, isSessionCompleted, navigateReturn, quickAddAction, saveSessionAction, sessionId, toast],
-  );
+    );
 
   return (
+    <WorkoutSetFeelProvider initialFeels={initialSetFeels} initialFlags={initialSetFlags}>
+    {updateSetFeelAction ? <SetFeelPersistence sessionId={sessionId} action={updateSetFeelAction} /> : null}
+    <WorkoutDockProvider>
     <ScrollScreenWithBottomActions className={cn(appTokens.currentSessionScreenStack, "overflow-x-clip [touch-action:pan-x_pan-y]")} floatingHeader={floatingHeader} noticePlacement="above-dock">
       <PublishBottomActions>
-        {restTimer.state && !isSessionCompleted ? (
-          <div className="grid w-full gap-2">
-            <RestTimer state={restTimer.state} now={restTimer.now} onAdjust={restTimer.adjust} onSkip={restTimer.skip} />
-            {sessionActions}
-          </div>
-        ) : sessionActions}
+        <WorkoutDockBar
+          rest={restTimer.state && !isSessionCompleted ? { state: restTimer.state, now: restTimer.now, onAdjust: restTimer.adjust, onSkip: restTimer.skip } : null}
+          finishButton={finishButton}
+          renderActions={renderSessionActions}
+          fallbackSecondary={quickAddAction}
+        />
       </PublishBottomActions>
 
       <ContentRail className={cn(appTokens.currentSessionContentRail, "!gap-0 !py-0")}>
@@ -378,6 +392,15 @@ export function SessionPageClient({
               updateSessionExerciseTimerAction={updateSessionExerciseTimerAction}
               disableDraftPersistence={disableDraftPersistence}
               bottomDockCenter={null}
+              listFooter={(
+                <Link
+                  href={`/session/${sessionId}/add-exercise?returnTo=${encodeURIComponent(`/session/${sessionId}`)}`}
+                  data-add-exercise="true"
+                  className="mt-1 flex min-h-[48px] w-full items-center justify-center rounded-[var(--ds-radius-card)] !border border-dashed !border-[rgb(var(--ds-s4-rgb))] px-4 text-[15px] font-semibold text-[rgb(var(--ds-secondary-rgb))] transition-colors hover:!bg-[rgb(var(--ds-s2-rgb))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--ds-accent-text-rgb)/0.6)] motion-reduce:transition-none"
+                >
+                  Add exercise
+                </Link>
+              )}
               liveProgressRef={liveProgressRef}
               onSetLogged={restTimer.start}
             />
@@ -405,5 +428,7 @@ export function SessionPageClient({
         />
       ) : null}
     </ScrollScreenWithBottomActions>
+    </WorkoutDockProvider>
+    </WorkoutSetFeelProvider>
   );
 }

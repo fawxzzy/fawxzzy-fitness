@@ -19,6 +19,8 @@
  * 'plan-building' (ring, percent, live line and check list follow the mock server's real answer, then the reveal shows),
  * 'plan-reveal' (staggered sections, plain words), 'plan-layout' (a weekly layout chip rebuilds the plan through the planner),
  * 'plan-start' ("Start with this plan"), 'plan-change-answers' ("Change my answers"), 'plan-reduced-motion' (no stagger, no ring).
+ * 'workout-v6' (FF-V6-8) logs a set from the dock, answers the "How was it?" row (Hard, then a Form flag), holds a stepper, deletes a set and
+ * Undoes it, opens the More sheet and swipes to the next exercise, all against the fixture's mocked actions.
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
  * 'today-week-tap' taps another day in the week strip and checks it is selected (then puts it back); 'today-skip-undo' and
@@ -35,7 +37,7 @@ export const SCENARIO_PLAN = [
   { id: 'public:install', drive: [], browserOnly: true },
   { id: 'signed-in:today-default', drive: ['menu-open', 'running-pill-hidden'], currentRow: 'Today' },
   { id: 'signed-in:active-workout-session', drive: ['workout-header'] },
-  { id: 'signed-in:session-logger-strength-weight', drive: ['keyboard-open'] },
+  { id: 'signed-in:session-logger-strength-weight', drive: ['workout-v6', 'keyboard-open'] },
   { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-tab-entry', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
   { id: 'signed-in:history-sessions-compact', drive: ['menu-open'], currentRow: 'History' },
   { id: 'signed-in:settings-default', drive: ['menu-open'], currentRow: 'Settings' },
