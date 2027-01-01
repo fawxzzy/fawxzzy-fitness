@@ -16,6 +16,9 @@
  * 'menu-outside-tap' (the closing tap is swallowed), 'menu-reduced-motion' (slide and stagger off), 'workout-header' (no menu
  * button, Pause pill), 'running-pill' / 'running-pill-hidden' (the bottom pill from the active-session hint); 'keyboard-open' focuses the first logger input and shrinks the layout viewport by
  * the preset's keyboard height, the way a soft keyboard does on Android Chrome and iOS Safari standalone.
+ * 'plan-building' (ring, percent, live line and check list follow the mock server's real answer, then the reveal shows),
+ * 'plan-reveal' (staggered sections, plain words), 'plan-layout' (a weekly layout chip rebuilds the plan through the planner),
+ * 'plan-start' ("Start with this plan"), 'plan-change-answers' ("Change my answers"), 'plan-reduced-motion' (no stagger, no ring).
  * 'workout-v6' (FF-V6-8) logs a set from the dock, answers the "How was it?" row (Hard, then a Form flag), holds a stepper, deletes a set and
  * Undoes it, opens the More sheet and swipes to the next exercise, all against the fixture's mocked actions.
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
@@ -50,6 +53,10 @@ export const SCENARIO_PLAN = [
   { id: 'dev:onboarding-question-symptoms', route: '/dev/curated-onboarding?screen=q:symptoms', assertions: [{ kind: 'selector', value: '[data-flow-question="symptoms"]' }], drive: ['onboarding-symptoms'] },
   { id: 'dev:onboarding-checkpoint', route: '/dev/curated-onboarding?screen=checkpoint', assertions: [{ kind: 'selector', value: '[data-flow-screen="checkpoint"]' }], drive: ['onboarding-full'] },
   { id: 'dev:body-map', route: '/dev/body-map', assertions: [{ kind: 'selector', value: '[data-body-map-gallery]' }], drive: ['body-map-keyboard', 'body-map-flip'] },
+  // v6 PR 6: the plan building screen and the reveal (fixtures use the real planner; the mock server answers after 2.4 s).
+  { id: 'dev:plan-building', route: '/dev/curated-onboarding?handoff=building', assertions: [{ kind: 'selector', value: '[data-plan-building]' }], drive: ['plan-building'] },
+  { id: 'dev:plan-reveal', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-reveal', 'plan-layout', 'plan-start', 'plan-reduced-motion'] },
+  { id: 'dev:plan-change-answers', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-change-answers'] },
   { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] },
   { id: 'dev:today-v6-normal', route: '/dev/today-v6?state=normal', assertions: [{ kind: 'selector', value: '[data-today-v6-fixture="normal"]' }, { kind: 'selector', value: '[data-today-day-block]' }], drive: ['today-week-tap'] },
   { id: 'dev:today-v6-missed', route: '/dev/today-v6?state=missed', assertions: [{ kind: 'selector', value: '[data-today-missed-card]' }], drive: ['today-skip-undo', 'today-shift-undo'] },

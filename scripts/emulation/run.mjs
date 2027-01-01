@@ -41,7 +41,8 @@ const CONSOLE_ALLOW = [/ERR_BLOCKED_BY_CLIENT/i, /Download the React DevTools/i]
 // The app's own boot diagnostics (src/lib/boot-diagnostics.ts) log a [boot.auth] WARNING when there is no session to keep
 // alive; every fixture runs without one by design. Warnings only: a [boot.auth] ERROR still fails the case.
 // Also the Next.js dev-only LCP image advisory (a next/image hint, not a failure; listed as a follow-up in the PR).
-const WARNING_ALLOW = [/^\[boot\.auth\]/, /was detected as the Largest Contentful Paint/];
+// Also motion's dev-only advisory printed when reduced motion is on: the reduced-motion steps turn it on on purpose.
+const WARNING_ALLOW = [/^\[boot\.auth\]/, /was detected as the Largest Contentful Paint/, /You have Reduced Motion enabled on your device/];
 // Chrome reports ERR_ABORTED for requests it cancels itself (dev chunk prefetches cut off when the page settles or the case
 // ends). A real failure carries another errorText (refused, reset, name-not-resolved) and still fails the case.
 const ABORTED = /ERR_ABORTED|Load request cancelled/; // the second is WebKit's wording for the same self-cancel
@@ -335,6 +336,110 @@ const DRIVE_STEPS = {
     await sleep(MS.step);
     // The resize itself is the keyboard, not an app shift: keep the CLS the app earned before it.
     return { shots: ['keyboard-open'], after: async () => { await page.evaluate((v) => { window.__clsTotal = v; }, clsBefore); await page.setViewportSize({ width: preset.width, height: preset.height }); await sleep(MS.step); } };
+  },
+  // v6 PR 6 building + reveal (fixtures /dev/curated-onboarding?handoff=building|ready). Plain-words list: the reveal never shows planner jargon.
+  'plan-building': async ({ page }) => {
+    const read = () => page.evaluate(() => {
+      const root = document.querySelector('[data-plan-building]');
+      if (!root) return null;
+      return { percent: Number(root.getAttribute('data-build-percent')), done: root.querySelectorAll('[data-build-stage][data-state="done"]').length, total: root.querySelectorAll('[data-build-stage]').length, live: root.querySelector('[data-build-live-line]')?.textContent?.trim() ?? '', liveAria: root.querySelector('[data-build-live-line]')?.closest('[aria-live]')?.getAttribute('aria-live') ?? root.querySelector('[aria-live]')?.getAttribute('aria-live') ?? '' };
+    });
+    const first = await read();
+    need(first, 'building screen is not showing (the plan arrived before the screen mounted)');
+    need(first.total >= 4 && first.live.length > 0, `building screen has ${first.total} checks and live line "${first.live}"`);
+    need(first.liveAria === 'polite', `live line is not aria-live polite (${first.liveAria})`);
+    need(first.percent < 100 && first.done < first.total, `building is already complete at the landing shot (${first.percent}%)`);
+    // Driven by the real arrival: the percent only moves up, then the reveal replaces the screen once the mock server answers.
+    let last = first.percent;
+    for (let i = 0; i < 60; i += 1) {
+      const now = await read();
+      if (!now) break;
+      need(now.percent >= last, `percent went backwards (${last} to ${now.percent})`);
+      last = now.percent;
+      await sleep(150);
+    }
+    need(await page.waitForSelector('[data-plan-reveal]', { state: 'attached', timeout: 10000 }).then(() => true, () => false), 'the reveal never replaced the building screen');
+    await sleep(MS.settle + 700);
+    return { shots: ['reveal-after-building'] };
+  },
+  'plan-reveal': async ({ page, scenario }) => {
+    await page.waitForSelector('[data-plan-reveal]', { state: 'attached', timeout: 10000 });
+    await sleep(1400); // the stagger runs about a second
+    const m = await page.evaluate(() => {
+      const root = document.querySelector('[data-plan-reveal]');
+      const days = [...root.querySelectorAll('details[data-plan-day]')];
+      const text = document.body.innerText;
+      return {
+        name: root.querySelector('[data-plan-name]')?.textContent?.trim() ?? '', dots: root.querySelectorAll('[data-plan-week] li').length, days: days.length, open: days.filter((d) => d.open).length,
+        why: root.querySelectorAll('[data-plan-why] li').length, food: root.querySelectorAll('[data-plan-food] p').length, chips: [...root.querySelectorAll('[data-layout-choice]')].map((c) => c.textContent.trim()),
+        opacities: [...root.children].map((c) => Number(getComputedStyle(c).opacity)), text,
+        dock: [...document.querySelectorAll('button, a')].map((b) => b.textContent.trim()).filter((t) => t === 'Start with this plan' || t === 'Change my answers'),
+        overflowX: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    });
+    need(m.name.length > 0, 'plan name missing');
+    need(m.dots === 7, `${m.dots} day dots, expected 7`);
+    need(m.days >= 1 && m.open === 1, `${m.days} day cards, ${m.open} open (expected one open card)`);
+    need(m.why >= 1, 'no "Why this plan" reasons');
+    need(m.food >= 1, 'no food notes although food answers were given');
+    need(m.chips.length >= 2 && m.chips.includes('My best pick'), `weekly layout chips are [${m.chips}]`);
+    need(/Try a different weekly layout/.test(m.text) && /Why this plan/.test(m.text), 'section headings missing');
+    need(m.dock.includes('Start with this plan') && m.dock.includes('Change my answers'), `dock labels are [${m.dock}]`);
+    const dockLines = await page.evaluate(() => [...document.querySelectorAll(".bottom-action__label")].filter((l) => /^(Start with this plan|Change my answers)$/.test(l.textContent.trim())).map((l) => ({ t: l.textContent.trim(), lines: Math.round(l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight)) })));
+    need(dockLines.length === 2 && dockLines.every((d) => d.lines === 1), `dock labels do not each fit on one line: ${JSON.stringify(dockLines)}`);
+    need(m.opacities.every((o) => o === 1), `sections still faded after the stagger: ${m.opacities}`);
+    const jargon = m.text.match(/\b(split|1RM|one-rep max|volume|back-off|to failure|calibration|cycle review)\b/i);
+    need(!jargon, `planner jargon on the reveal: "${jargon?.[0]}"`);
+    need(!m.overflowX, 'reveal scrolls sideways');
+    // A day card opens and closes from its row.
+    const second = page.locator('details[data-plan-day]').nth(1);
+    if (await second.count() > 0) {
+      await second.locator('summary').click({ timeout: 4000 }).catch(() => second.locator('summary').dispatchEvent('click'));
+      await sleep(MS.step);
+      need(await second.evaluate((d) => d.open), 'second day card did not open');
+    }
+    return { shots: ['reveal-day-open'], after: async () => { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await sleep(MS.step); } };
+  },
+  'plan-layout': async ({ page }) => {
+    const before = await page.locator('[data-plan-layout]').first().textContent();
+    const target = page.locator('[data-layout-choice]:not([data-layout-choice="best"])').filter({ hasNotText: before.trim() }).first(); // a chip for a layout the plan does not already have
+    need(await target.count() > 0, 'no weekly layout chip to try');
+    const wanted = await target.textContent();
+    await target.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
+    await target.click({ timeout: 4000 }).catch(() => target.dispatchEvent('click'));
+    const changed = await page.waitForFunction((b) => document.querySelector('[data-plan-layout]')?.textContent?.trim() !== b.trim(), before, { timeout: 6000 }).then(() => true, () => false);
+    need(changed, `the plan did not change after choosing "${wanted}" (still "${before}")`);
+    await sleep(MS.settle);
+    need(await page.evaluate(() => document.querySelector('[data-layout-choice][aria-pressed="true"]')?.textContent?.trim()) === wanted?.trim(), 'the chosen chip is not the pressed one');
+    const bgs = await page.evaluate(() => { const bg = (el) => (el ? getComputedStyle(el).backgroundColor : null); return { on: bg(document.querySelector('[data-layout-choice][aria-pressed="true"]')), off: bg(document.querySelector('[data-layout-choice][aria-pressed="false"]')) }; });
+    need(bgs.on && bgs.off && bgs.on !== bgs.off, `the pressed layout chip looks the same as an unpressed one (${bgs.on} vs ${bgs.off})`);
+    return { shots: ['different-weekly-layout'] };
+  },
+  'plan-start': async ({ page }) => {
+    const btn = page.getByRole('button', { name: 'Start with this plan' });
+    need(await btn.count() === 1, 'Start with this plan button missing');
+    need(await btn.isEnabled(), 'Start with this plan is disabled');
+    await btn.click({ timeout: 4000 }).catch(() => btn.dispatchEvent('click'));
+    need(await page.waitForSelector('[data-preview-started]', { state: 'attached', timeout: 6000 }).then(() => true, () => false), 'Start with this plan did nothing in the preview');
+    return { shots: ['start-with-this-plan'] };
+  },
+  'plan-change-answers': async ({ page }) => {
+    const btn = page.getByRole('button', { name: 'Change my answers' });
+    need(await btn.count() === 1, 'Change my answers button missing');
+    await btn.click({ timeout: 4000 }).catch(() => btn.dispatchEvent('click'));
+    need(await page.waitForSelector('[data-plan-reveal]', { state: 'detached', timeout: 6000 }).then(() => true, () => false), 'Change my answers did not leave the plan');
+    await sleep(MS.settle);
+    return { shots: ['change-my-answers'] };
+  },
+  'plan-reduced-motion': async ({ page, scenario }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.addStyleTag({ content: HIDE_DEV_BADGE });
+    await page.waitForSelector('[data-plan-reveal]', { state: 'attached', timeout: 15000 });
+    const m = await page.evaluate(() => ({ opacities: [...document.querySelector('[data-plan-reveal]').children].map((c) => Number(getComputedStyle(c).opacity)), transforms: [...document.querySelector('[data-plan-reveal]').children].map((c) => getComputedStyle(c).transform) }));
+    need(m.opacities.every((o) => o === 1), `stagger still runs under reduced motion (opacity ${m.opacities})`);
+    need(m.transforms.every((t) => t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'), `sections still move under reduced motion (${m.transforms})`);
+    return { shots: ['reveal-reduced-motion'], after: async () => { await page.emulateMedia({ reducedMotion: 'no-preference' }); } };
   },
   // Workout v6 (FF-V6-8): log a set from the dock (rest card + "How was it?"), answer Hard, hold a stepper (it repeats),
   // delete the set and Undo it, open the More sheet, swipe to the next exercise. Fixture actions are mocked: no server, no writes.

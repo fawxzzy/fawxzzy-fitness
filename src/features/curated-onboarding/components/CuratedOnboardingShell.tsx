@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useRef, useState, useTransition } from "react";
 import { createCuratedRoutineDraftAction, generateCuratedWorkoutPlanAction } from "@/app/curated-onboarding/actions";
@@ -62,7 +63,8 @@ import {
   getCuratedHandoffActions,
   type CuratedHandoffFailure,
 } from "../handoff.ts";
-import type { CuratedWorkoutPlan } from "../engine.ts";
+import type { CuratedWeeklyLayout, CuratedWorkoutPlan } from "../engine.ts";
+import { applyCuratedLayoutChoice } from "../reveal.ts";
 import type {
   CuratedIntakeResponse,
   CuratedIntakeResponses,
@@ -113,11 +115,28 @@ export type CuratedPreviewHandoff = {
   plan: CuratedWorkoutPlan | null;
   failure: CuratedHandoffFailure | null;
   notice: string | null;
+  /**
+   * Dev QA only: hold the plan back for this many ms, so the building screen runs against a mock server that answers
+   * late instead of against a timer; the plan then arrives and the ready status follows, as in the real flow.
+   */
+  resolveAfterMs?: number;
+  /** Dev QA only: the plan the mock server returns when a weekly layout chip is chosen (the real call is a server action). */
+  layoutPlans?: Partial<Record<CuratedWeeklyLayout, CuratedWorkoutPlan>>;
+  /** Dev QA only: answers merged over the blank setup, so the food notes and other answer-driven copy can be captured. */
+  responses?: CuratedIntakeResponses;
 };
 
 // "Build manually" and "Create editable draft" are two full labels: a 0.85/1.15 split keeps both labels on one line
 // (the default 0.92fr/1.78fr split wraps it to two lines at 390px).
 const HANDOFF_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]";
+
+// "Change my answers" and "Start with this plan" are about the same width, so the plan screen splits the dock evenly; the
+// 0.85/1.15 split above wrapped "Change my answers" to two lines at 393px.
+const REVEAL_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,1fr)_minmax(0,1fr)]";
+
+// The CI runner draws the system font wider than a Windows dev machine, so two 17-to-19-letter labels wrapped there; a smaller size and
+// tighter padding keep both on one line in every engine.
+const DOCK_LABEL_FIT_CLASS_NAME = "!px-1 !text-[0.8125rem] !tracking-normal";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type CompletionSource = "fresh" | "resumed";
@@ -169,6 +188,11 @@ export function CuratedOnboardingShell({
   const [generatedPlan, setGeneratedPlan] = useState<CuratedWorkoutPlan | null>(null);
   const [failure, setFailure] = useState<CuratedHandoffFailure | null>(null);
   const [createNotice, setCreateNotice] = useState<string | null>(null);
+  // The weekly layout the member picked on the reveal (null = the planner's own pick). It is applied on top of the saved
+  // answers and never written to the draft, so "Change my answers" always shows what they really said.
+  const [layoutChoice, setLayoutChoice] = useState<CuratedWeeklyLayout | null>(null);
+  const [layoutBusy, setLayoutBusy] = useState(false);
+  const [previewStarted, setPreviewStarted] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const saveNotice = useFieldNotice("curated-onboarding:save", { persistent: true });
   const [isCreatingDraft, startCreatingDraft] = useTransition();
@@ -178,6 +202,7 @@ export function CuratedOnboardingShell({
   const generationRequestedRef = useRef(false);
   const createInFlightRef = useRef(false);
   const createdRoutineRef = useRef<{ routineId: string; routineName: string } | null>(null);
+  const layoutRequestRef = useRef(0);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestStateRef = useRef(state);
   const latestCompletionSourceRef = useRef<CompletionSource>(completionSource);
@@ -193,7 +218,14 @@ export function CuratedOnboardingShell({
   useEffect(() => {
     const handoffPreview = previewHandoffRef.current;
     if (handoffPreview) {
-      const base = withCuratedIdentity(createCuratedOnboardingState(), userEmail, userName);
+      const blank = createCuratedOnboardingState();
+      const base = withCuratedIdentity(
+        handoffPreview.responses
+          ? { ...blank, draft: { ...blank.draft, data: { ...blank.draft.data, intakeResponses: { ...blank.draft.data.intakeResponses, ...handoffPreview.responses } } } }
+          : blank,
+        userEmail,
+        userName,
+      );
       dispatch({
         type: "hydrate",
         state: {
@@ -202,10 +234,20 @@ export function CuratedOnboardingShell({
           lifecycle: { ...base.lifecycle, intakeStatus: "completed", generationStatus: handoffPreview.status, completedAt: nowIso() },
         },
       });
-      setGeneratedPlan(handoffPreview.plan);
+      const resolveAfterMs = handoffPreview.resolveAfterMs;
       setFailure(handoffPreview.failure);
       setCreateNotice(handoffPreview.notice);
       setHasHydrated(true);
+      if (resolveAfterMs !== undefined) {
+        // The mock server answers late: start with no plan and a queued status, then hand the plan over.
+        setGeneratedPlan(null);
+        const timer = setTimeout(() => {
+          setGeneratedPlan(handoffPreview.plan);
+          dispatch({ type: "generation-resolved", status: "ready", planId: handoffPreview.plan?.planId });
+        }, resolveAfterMs);
+        return () => clearTimeout(timer);
+      }
+      setGeneratedPlan(handoffPreview.plan);
       return;
     }
 
@@ -437,6 +479,10 @@ export function CuratedOnboardingShell({
 
   function handleReset() {
     setConfirmStartOver(false);
+    setLayoutChoice(null);
+    setLayoutBusy(false);
+    setPreviewStarted(false);
+    layoutRequestRef.current += 1;
     saveNotice.clear();
     resetCuratedOnboardingProgress(userId);
     journeyTrackedRef.current = false;
@@ -478,6 +524,9 @@ export function CuratedOnboardingShell({
 
   function handleEditSetup() {
     generationRequestedRef.current = false;
+    setLayoutChoice(null);
+    setLayoutBusy(false);
+    layoutRequestRef.current += 1;
     setGeneratedPlan(null);
     setFailure(null);
     setCreateNotice(null);
@@ -489,7 +538,54 @@ export function CuratedOnboardingShell({
     router.push("/routines/new");
   }
 
+  /**
+   * "Try a different weekly layout": ask the real planner again with the style answer swapped (the server rebuilds its
+   * input from the answers alone), then show what it returned. A failed ask keeps the plan on screen and says so.
+   */
+  async function handleChooseLayout(layout: CuratedWeeklyLayout | null) {
+    if (layoutBusy || layout === layoutChoice) {
+      return;
+    }
+    const requestId = layoutRequestRef.current + 1;
+    layoutRequestRef.current = requestId;
+    setCreateNotice(null);
+    setLayoutBusy(true);
+    try {
+      if (previewOnly) {
+        const next = layout === null ? previewHandoffRef.current?.plan : previewHandoffRef.current?.layoutPlans?.[layout];
+        await new Promise((resolve) => setTimeout(resolve, 260));
+        if (requestId === layoutRequestRef.current && next) {
+          setGeneratedPlan(next);
+          setLayoutChoice(layout);
+        }
+        return;
+      }
+      const result = await generateCuratedWorkoutPlanAction(applyCuratedLayoutChoice(state.draft.data, layout));
+      if (requestId !== layoutRequestRef.current) {
+        return;
+      }
+      if (!result.ok) {
+        setCreateNotice("We could not build that layout. Your plan is unchanged.");
+        return;
+      }
+      setGeneratedPlan(result.plan);
+      setLayoutChoice(layout);
+      dispatch({ type: "generation-resolved", status: "ready", planId: result.plan.planId });
+    } catch {
+      if (requestId === layoutRequestRef.current) {
+        setCreateNotice("We could not build that layout. Your plan is unchanged.");
+      }
+    } finally {
+      if (requestId === layoutRequestRef.current) {
+        setLayoutBusy(false);
+      }
+    }
+  }
+
   function handleCreateDraft() {
+    if (previewOnly && previewHandoff) {
+      setPreviewStarted(true);
+    }
     // One create per click: a double tap, or a tap while navigation is pending, never starts a second request.
     if (previewOnly || createInFlightRef.current) {
       return;
@@ -504,7 +600,7 @@ export function CuratedOnboardingShell({
       setCreateNotice(null);
       try {
         const result = await createCuratedRoutineDraftAction(
-          state.draft.data,
+          applyCuratedLayoutChoice(state.draft.data, layoutChoice),
           Intl.DateTimeFormat().resolvedOptions().timeZone,
           generatedPlan?.planId ?? null,
         );
@@ -565,6 +661,10 @@ export function CuratedOnboardingShell({
           plan={generatedPlan}
           failure={failure}
           notice={createNotice}
+          responses={state.draft.data.intakeResponses}
+          selectedLayout={layoutChoice}
+          layoutBusy={layoutBusy}
+          onChooseLayout={(layout) => void handleChooseLayout(layout)}
         />
       );
     }
@@ -619,18 +719,24 @@ export function CuratedOnboardingShell({
     <BottomDockButton
       type="button"
       intent="positive"
-      disabled={(previewOnly && !previewHandoff) || !generatedPlan || state.lifecycle.generationStatus !== "ready"}
+      className={DOCK_LABEL_FIT_CLASS_NAME}
+      disabled={(previewOnly && !previewHandoff) || !generatedPlan || state.lifecycle.generationStatus !== "ready" || layoutBusy}
       loading={generationIsLoading}
-      loadingLabel={isCreatingDraft ? "Creating editable draft" : "Building routine"}
+      loadingLabel={isCreatingDraft ? "Starting your plan" : "Building your plan"}
       onClick={handleCreateDraft}
     >
-      Create editable draft
+      Start with this plan
     </BottomDockButton>
   );
   const handoffActions = getCuratedHandoffActions(failure);
   const editSetupButton = (intent: "positive" | "toggleInactive") => (
     <BottomDockButton type="button" intent={intent} onClick={handleEditSetup}>
       Edit setup
+    </BottomDockButton>
+  );
+  const changeAnswersButton = (
+    <BottomDockButton type="button" intent="toggleInactive" className={DOCK_LABEL_FIT_CLASS_NAME} disabled={layoutBusy} onClick={handleEditSetup}>
+      Change my answers
     </BottomDockButton>
   );
   const primaryManualLink = (
@@ -653,8 +759,8 @@ export function CuratedOnboardingShell({
           ) : editSetupButton("positive")}
         />
       )
-    ) : createNotice ? (
-      <BottomActionSplit className={HANDOFF_SPLIT_CLASS_NAME} secondary={manualRoutineLink} primary={createDraftButton} />
+    ) : generatedPlan ? (
+      <BottomActionSplit className={REVEAL_SPLIT_CLASS_NAME} secondary={changeAnswersButton} primary={createDraftButton} />
     ) : (
       <BottomActionSingle>{createDraftButton}</BottomActionSingle>
     )
@@ -740,7 +846,7 @@ export function CuratedOnboardingShell({
             ) : null}
 
             {/* The progress card already names the page; repeat it as a heading only when the title says more. */}
-            {isGenerationStep || stepDefinition.title !== stepDefinition.eyebrow ? (
+            {!isGenerationStep && stepDefinition.title !== stepDefinition.eyebrow ? (
               <h2 className="px-1 text-[1.05rem] font-semibold leading-tight text-[rgb(var(--text-primary))]">
                 {stepDefinition.title}
               </h2>
@@ -755,6 +861,18 @@ export function CuratedOnboardingShell({
             <section className="space-y-3" aria-label={stepDefinition.title}>
               {renderStepBody()}
             </section>
+
+            {isGenerationStep && createNotice && !failure ? (
+              <p className="px-1 text-center text-xs text-[rgb(var(--text-muted)/0.92)]">
+                <Link href={CURATED_MANUAL_ROUTINE_HREF} className="font-semibold underline underline-offset-2">Build manually instead</Link>
+              </p>
+            ) : null}
+
+            {previewStarted ? (
+              <p role="status" data-preview-started="true" className="px-1 text-center text-xs text-[rgb(var(--text-muted)/0.92)]">
+                Preview only: in the app this creates your routine.
+              </p>
+            ) : null}
 
             {state.message ? (
               <CuratedInfoCard compact>

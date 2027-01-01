@@ -220,7 +220,7 @@ test("a stated plan style selects a split only where a standard split exists for
     equipment: ["full-gym"],
   }));
   assert.deepEqual(pushPullLegs.days.map((day) => day.name), ["Push", "Pull", "Legs"]);
-  assert.ok(pushPullLegs.rationale.includes("A push/pull/legs split matches your preferred style."));
+  assert.ok(pushPullLegs.rationale.includes("A push, pull and legs weekly layout matches your preferred style."));
 
   const upperLower = generateCuratedWorkoutPlan(intake({
     daysPerWeek: 2,
@@ -228,7 +228,7 @@ test("a stated plan style selects a split only where a standard split exists for
     equipment: ["full-gym"],
   }));
   assert.deepEqual(upperLower.days.map((day) => day.name), ["Upper", "Lower"]);
-  assert.ok(upperLower.rationale.includes("An upper/lower split matches your preferred style."));
+  assert.ok(upperLower.rationale.includes("An upper and lower weekly layout matches your preferred style."));
 
   // No standard split for these combinations: the day count decides and the style is not claimed.
   const fullBodyAtThree = generateCuratedWorkoutPlan(intake({
