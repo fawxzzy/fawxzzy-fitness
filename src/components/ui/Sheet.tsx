@@ -1,10 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useIsPresent, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { overlayChromeClassNames } from "@/components/ui/OverlayChrome";
+import { SHEET_SPRING, shouldCloseSheetOnDrag } from "@/components/ui/sheetDrag";
 import { useSheetNoticeSlotRef } from "@/components/ui/ToastProvider";
 import { EyebrowText, SubtitleText } from "@/components/ui/text-roles";
 import { cn } from "@/lib/cn";
@@ -137,6 +138,8 @@ export function Sheet({
   const shouldRender = open || isRendered;
   const reduceMotion = useReducedMotion();
   const noticeSlotRef = useSheetNoticeSlotRef();
+  // Drag-down-to-close starts only from the handle and title row, never from the scrolling body (a scroll must not close it).
+  const dragControls = useDragControls();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -250,12 +253,33 @@ export function Sheet({
             tabIndex={-1}
             data-sheet=""
             className={cn(overlayChromeClassNames.panelBase, "relative z-10 outline-none", SHEET_PANEL_CLASSNAME, className)}
-            initial={reduceMotion ? { opacity: 0.98 } : { opacity: 0.98, y: 28 }}
+            initial={reduceMotion ? { opacity: 0.98 } : { opacity: 0.98, y: 56 }}
             animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            exit={reduceMotion ? { opacity: 0.98 } : { opacity: 0.98, y: 18 }}
-            transition={{ duration: reduceMotion ? 0.08 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+            exit={reduceMotion ? { opacity: 0.98 } : { opacity: 0.98, y: "100%", transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
+            transition={reduceMotion ? { duration: 0.08, ease: [0.22, 1, 0.36, 1] } : SHEET_SPRING}
+            drag={reduceMotion || !isPresent ? false : "y"}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            dragMomentum={false}
+            onDragEnd={(_event, info) => {
+              if (shouldCloseSheetOnDrag(info.offset.y)) {
+                onCloseRef.current();
+              }
+            }}
+            data-sheet-draggable={reduceMotion ? "false" : "true"}
             style={{ willChange: "opacity, transform" }}
           >
+            <div
+              data-sheet-drag-zone=""
+              className="shrink-0 touch-none"
+              onPointerDown={(event) => {
+                if (!reduceMotion && !(event.target instanceof Element && event.target.closest("button, a, input, select, textarea"))) {
+                  dragControls.start(event);
+                }
+              }}
+            >
             <div className={cn(overlayChromeClassNames.handle, "mb-1")} aria-hidden="true" />
             <div className="flex min-w-0 items-start gap-2 px-4 pb-2">
               <div className="min-w-0 flex-1 space-y-1 pt-1.5">
@@ -280,6 +304,7 @@ export function Sheet({
                   <SheetCloseIcon />
                 </button>
               ) : null}
+            </div>
             </div>
             {/* Notices raised while this sheet is open land here (ToastProvider), in flow under the title, never under
                 the sheet layer. Registered only while open; empty = 0px. */}
