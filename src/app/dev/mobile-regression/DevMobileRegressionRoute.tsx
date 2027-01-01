@@ -2343,6 +2343,60 @@ function renderTodayScenario(scenario: MobileFixtureScenario) {
   );
 }
 
+// New working weight (v6 PR 9) fixture actions: the same shapes the server actions return, nothing is written. Each is its own
+// inline server action because this route is a server component and only server actions can cross to the client.
+async function mockReadWorkingWeightAction(payload: { sessionId: string; sessionExerciseId: string }) {
+  "use server";
+  const isLunge = payload.sessionExerciseId === "session-ex-2";
+  return {
+    ok: true as const,
+    data: {
+      routineDayExerciseId: isLunge ? "routine-row-2" : "routine-row-1",
+      exerciseId: isLunge ? MOCK_EXERCISE_IDS.lunge : MOCK_EXERCISE_IDS.squat,
+      exerciseName: isLunge ? "Walking Lunge" : "Back Squat",
+      unit: "lbs" as const,
+      weight: isLunge ? 35 : 225,
+      setsLabel: "4 sets",
+      days: [
+        { routineDayExerciseId: "routine-row-1", routineDayId: "day-1", label: "Mon Push", weight: 225, linkedWorkoutTemplateId: null, linkedWorkoutName: null },
+        { routineDayExerciseId: "routine-row-9", routineDayId: "day-3", label: "Thu Legs", weight: 225, linkedWorkoutTemplateId: null, linkedWorkoutName: null },
+      ],
+      linkedWorkouts: [],
+      findWeight: false,
+      retestAvailable: true,
+      step: null,
+    },
+  };
+}
+
+async function mockApplyWorkingWeightAction(payload: { newWeight: number; scope: "plan" | "today" }) {
+  "use server";
+  return {
+    ok: true as const,
+    data: {
+      scope: payload.scope,
+      newWeight: payload.newWeight,
+      oldWeight: 225,
+      unit: "lbs" as const,
+      changes: [],
+      templateChanges: [],
+      sessionFrom: null,
+      todayUpdated: true,
+      alreadyApplied: false,
+    },
+  };
+}
+
+async function mockUndoWorkingWeightAction(_: unknown) {
+  "use server";
+  return { ok: true as const };
+}
+
+async function mockRetestWorkingWeightAction(_: unknown) {
+  "use server";
+  return { ok: true as const };
+}
+
 function renderSessionScenario(scenario: MobileFixtureScenario) {
   if (
     scenario.id === "session-logger-combo-board"
@@ -2401,6 +2455,12 @@ function renderSessionScenario(scenario: MobileFixtureScenario) {
         updateSessionExerciseCopilotFeedbackAction={noopCopilotFeedbackAction}
         updateSessionExerciseTimerAction={noopExerciseTimerAction}
         updateSetFeelAction={noopActionResult}
+        workingWeightActions={{
+          read: mockReadWorkingWeightAction,
+          apply: mockApplyWorkingWeightAction,
+          undo: mockUndoWorkingWeightAction,
+          retest: mockRetestWorkingWeightAction,
+        }}
         disableDraftPersistence
       />
     </AppShell>

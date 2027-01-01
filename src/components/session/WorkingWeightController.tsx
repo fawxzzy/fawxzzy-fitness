@@ -480,6 +480,14 @@ export function WorkingWeightController({
             </div>
             {whatChanges(changeLines)}
             {scope === "plan" && linked.length > 0 ? savedQuestion : null}
+            <button
+              type="button"
+              className="text-left text-sm text-muted underline-offset-2 hover:underline"
+              onClick={() => setRulesOpen(true)}
+              data-testid="working-weight-rules-link"
+            >
+              How weights go up
+            </button>
           </div>
         ) : (
           <p className="text-sm text-muted">Getting your plan...</p>

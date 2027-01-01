@@ -141,6 +141,8 @@ const hasText =(page, needle) => page.waitForFunction((n) => (document.body?.inn
 
 /** Header drop-down menu (DESIGN-CONTRACT 15.6): hooks and the numbers the spec pins. All measured in the page, never assumed. */
 const MENU = { toggle: '[data-app-menu-toggle]', panel: '[data-app-menu-panel]', row: '[data-app-menu-item]' };
+// waitForSelector whose timeout error names the selector (a bare Playwright timeout does not say which wait failed).
+const waitSel = async (page, selector, opts) => { try { return await page.waitForSelector(selector, opts); } catch (e) { throw new Error(`waitForSelector ${JSON.stringify(selector)} (${opts?.state ?? 'visible'}, ${opts?.timeout ?? 'default'} ms): ${String(e?.message ?? e).split(String.fromCharCode(10))[0]}`); } };
 const menuOpen = (page) => page.waitForSelector(`${MENU.panel}[data-state="open"]`, { state: 'attached', timeout: 4000 });
 const menuClosed = (page) => page.waitForSelector(`${MENU.panel}[data-state="closed"]`, { state: 'attached', timeout: 4000 });
 const MENU_STAGGER_SETTLE_MS = 600; // 40 + 3 x 35 ms delay + 180 ms row animation, with margin
@@ -500,7 +502,7 @@ const DRIVE_STEPS = {
     await sleep(MS.step);
     const rows = await page.locator(sheet + ' [data-more-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-more-row')));
     need(rows.includes('about') && rows.includes('skip') && rows.includes('add'), 'More sheet rows are ' + rows.join(','));
-    need(!rows.includes('new-working-weight'), 'New working weight shows before PR 9 wires it');
+    need(rows.includes('new-working-weight'), 'More sheet has no New working weight row (PR 9): ' + rows.join(','));
     await shoot('workout-more-sheet');
     await page.keyboard.press('Escape');
     await page.waitForSelector(sheet, { state: 'detached', timeout: 4000 }).catch(() => undefined);
@@ -522,10 +524,67 @@ const DRIVE_STEPS = {
       await page.waitForSelector('[data-exercise-slide="next"]', { state: 'attached', timeout: 4000 });
       await sleep(MS.step);
       swipe = 'swiped to the next exercise (real touch)';
+      need(await page.locator('[data-testid^="progression-up-line-"]').count() >= 1, 'no progression up-line before the first set of the next exercise');
       await shoot('workout-swiped-next');
     }
     console.log('  workout-v6: ' + swipe);
     return { shots };
+  },
+  // New working weight (FF-V6-9): More > New working weight opens the stepper sheet (Change), Save shows the Undo notice and Undo
+  // puts it back, Re-test answers, the rules sheet opens from the sheet, and logging a set 15% over the plan asks "Make X your new
+  // working weight?" (Just for today, then Undo). Actions are mocked by the fixture: no server, no writes.
+  'workout-v6-weight': async ({ page, preset, shoot }) => {
+    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } };
+    const sheet = '[data-exercise-more-sheet="true"]';
+    await press(page.locator('[data-workout-more="true"]'));
+    await waitSel(page, sheet, { state: 'visible', timeout: 4000 });
+    const rows = await page.locator(sheet + ' [data-more-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-more-row')));
+    need(rows.includes('new-working-weight'), 'More sheet has no New working weight row: ' + rows.join(','));
+    await press(page.locator(sheet + ' [data-more-row="new-working-weight"]'));
+    const change = '[data-testid="working-weight-change"]';
+    await waitSel(page, change + ' [data-testid="working-weight-value"]', { state: 'visible', timeout: 6000 });
+    await sleep(MS.step);
+    const planText = (await page.locator(change + ' [data-testid="working-weight-value"]').innerText()).trim();
+    const plan = Number(planText.replace(/[^0-9.]/g, ''));
+    need(plan > 0, 'the Change sheet shows no weight: ' + planText);
+    need(await page.locator(change + ' [data-testid="working-weight-retest"]').count() === 1, 'Re-test is missing from the Change sheet');
+    need(await page.locator(change + ' [data-testid="working-weight-what-changes"] li').count() >= 3, 'the what-changes list is short');
+    await press(page.locator(change + ' [aria-label="Raise the weight"]'));
+    const raised = Number((await page.locator(change + ' [data-testid="working-weight-value"]').innerText()).replace(/[^0-9.]/g, ''));
+    need(raised > plan, 'Raise did not raise the weight (' + plan + ' to ' + raised + ')');
+    await shoot('working-weight-change');
+    await press(page.locator(change + ' [data-testid="working-weight-rules-link"]'));
+    const rulesSheet = '[data-testid="working-weight-rules"]';
+    await waitSel(page, rulesSheet, { state: 'visible', timeout: 4000 });
+    need(await page.locator(rulesSheet + ' h3').count() >= 4, 'the rules sheet has no sections');
+    await sleep(MS.step);
+    await shoot('working-weight-rules');
+    await page.keyboard.press('Escape');
+    await waitSel(page, rulesSheet, { state: 'detached', timeout: 4000 });
+    await press(page.locator(change + ' [data-testid="working-weight-retest"]'));
+    await page.getByText(/test set to find your weight/i).waitFor({ state: 'visible', timeout: 4000 });
+    await press(page.locator(change + ' [data-testid="working-weight-save"]'));
+    await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
+    await sleep(MS.step);
+    await shoot('working-weight-saved-undo');
+    await press(page.getByRole('button', { name: 'Undo' }));
+    await page.getByText('Put the weight back.').waitFor({ state: 'visible', timeout: 4000 });
+    // The prompt: a working set 15% over the plan asks once.
+    const weightInput = page.locator('[data-workout-stepper="workout-stepper-weight"] [data-stepper-input="true"]').first();
+    await weightInput.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
+    await weightInput.fill(String(Math.ceil((plan * 1.15) / 5) * 5));
+    await weightInput.blur();
+    await press(page.locator('[data-dock-log="true"] [data-logger-primary="true"]'));
+    const prompt = '[data-testid="working-weight-prompt"]';
+    await waitSel(page, prompt + ' [data-testid="working-weight-compare"]', { state: 'visible', timeout: 6000 });
+    await sleep(MS.step);
+    need(await page.locator(prompt + ' [data-testid="working-weight-update-plan"]').count() === 1, 'the prompt has no Update my plan');
+    need(await page.locator(prompt + ' [data-testid="working-weight-just-today"]').count() === 1, 'the prompt has no Just for today');
+    await shoot('working-weight-prompt');
+    await press(page.locator(prompt + ' [data-testid="working-weight-just-today"]'));
+    await waitSel(page, prompt, { state: 'detached', timeout: 4000 });
+    await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
+    return { shots: [] };
   },
   // Body figure: press "Show back" / "Show front" and shoot both sides. The flip runs 460 ms, so wait past it before the shot.
   // WebKit on Windows cannot scroll a button into view inside the dev gallery's own scroller; a DOM click is the fallback there.
