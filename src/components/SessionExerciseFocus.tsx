@@ -13,6 +13,8 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { SessionExerciseBlock } from "@/components/session/SessionExerciseBlock";
 import { WorkoutProgressHeader } from "@/components/session/WorkoutProgressHeader";
 import { ExerciseMoreSheet } from "@/components/session/ExerciseMoreSheet";
+import { useWorkoutSetFeel } from "@/components/session/workoutSetFeelContext";
+import { rollUpSetFeel } from "@/lib/session-set-feel";
 import { isSwipeIgnoredTarget, resolveSwipe, resolveSwipeTarget, type SwipeDirection } from "@/components/session/workoutSwipe";
 import type { WorkoutProgressItem } from "@/components/session/workoutProgress";
 import {
@@ -124,6 +126,9 @@ type SessionExerciseLocalCacheEntry = {
     effort: number | null;
   }>;
 };
+
+/** How long the per-set feel roll-up waits after an exercise is finished, so the last set's answer can land first. */
+const SET_FEEL_ROLLUP_DELAY_MS = 4000;
 
 /** How long a Skip / Hide / Unskip waits for the swapped card to render before giving up on moving focus to it. */
 const SESSION_CARD_FOCUS_HANDOFF_MS = 10_000;
@@ -1231,6 +1236,70 @@ export function SessionExerciseFocus({
       return false;
     }
   }, [onSelectedExerciseIdChange, removeExerciseAction, removingExerciseIds, router, selectedExerciseId, sessionId, toast]);
+
+  // v6 PR 8: when an exercise is finished and its sets carry "How was it?" answers, save the roll-up as that exercise's
+  // feedback (same action the post-exercise prompt uses, so no new column). The short delay lets the last set's answer
+  // arrive after the set that finishes the exercise; if the save fails the normal prompt still asks.
+  const setFeelContext = useWorkoutSetFeel();
+  const rolledUpFeedbackIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!updateSessionExerciseCopilotFeedbackAction) {
+      return;
+    }
+    const pending = exercises.flatMap((exercise) => {
+      if (rolledUpFeedbackIdsRef.current.has(exercise.id) || answeredFeedbackExerciseIds.has(exercise.id)) {
+        return [];
+      }
+      const saved = savedFeedbackByExerciseId[exercise.id] ?? {
+        signal: exercise.copilotFeedbackSignal,
+        note: exercise.copilotFeedbackNote,
+        effort: exercise.copilotFeedbackEffort,
+      };
+      if (hasSavedSessionExerciseFeedback(saved)) {
+        return [];
+      }
+      const clientRow = rowClientStateBySessionExerciseId[exercise.id];
+      const progress = deriveSessionExerciseProgressState({
+        loggedSetCount: clientRow?.loggedSetCount ?? exercise.loggedSetCount,
+        isSkipped: clientRow?.isSkipped ?? exercise.isSkipped,
+        targetSetsMin: exercise.targetSetsMin,
+        targetSetsMax: exercise.targetSetsMax,
+      });
+      if (!progress.isGoalCompleted) {
+        return [];
+      }
+      const setIds = Object.keys(setFeelContext.exerciseOfSet).filter((setId) => setFeelContext.exerciseOfSet[setId] === exercise.id);
+      const signal = rollUpSetFeel(
+        setIds.flatMap((setId) => (setFeelContext.feels[setId] ? [setFeelContext.feels[setId]] : [])),
+        setIds.flatMap((setId) => (setFeelContext.flags[setId] ? [setFeelContext.flags[setId]] : [])),
+      );
+      return signal ? [{ exerciseId: exercise.id, signal }] : [];
+    });
+    if (pending.length === 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      for (const { exerciseId, signal } of pending) {
+        rolledUpFeedbackIdsRef.current.add(exerciseId);
+        void updateSessionExerciseCopilotFeedbackAction({ sessionId, sessionExerciseId: exerciseId, signal, note: null, effort: null })
+          .then((result) => {
+            if (!result.ok) {
+              rolledUpFeedbackIdsRef.current.delete(exerciseId);
+              return;
+            }
+            setAnsweredFeedbackExerciseIds((current) => new Set([...current, exerciseId]));
+            setSavedFeedbackByExerciseId((current) => ({
+              ...current,
+              [exerciseId]: { signal: result.data?.signal ?? signal, note: result.data?.note ?? null, effort: result.data?.effort ?? null },
+            }));
+          })
+          .catch(() => {
+            rolledUpFeedbackIdsRef.current.delete(exerciseId);
+          });
+      }
+    }, SET_FEEL_ROLLUP_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [answeredFeedbackExerciseIds, exercises, rowClientStateBySessionExerciseId, savedFeedbackByExerciseId, sessionId, setFeelContext, updateSessionExerciseCopilotFeedbackAction]);
 
   // v6 PR 8: one progress segment per exercise, read from the same row state the list below uses.
   const workoutProgressItems: WorkoutProgressItem[] = exercises.map((exercise) => {

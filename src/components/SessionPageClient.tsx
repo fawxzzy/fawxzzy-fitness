@@ -12,6 +12,8 @@ import { useRestTimer } from "@/components/session/RestTimer";
 import { WorkoutDockBar } from "@/components/session/WorkoutDockBar";
 import { WorkoutDockProvider } from "@/components/session/workoutDock";
 import { WorkoutSetFeelProvider } from "@/components/session/workoutSetFeelContext";
+import { SetFeelPersistence, type UpdateSetFeelAction } from "@/components/session/SetFeelPersistence";
+import type { SetFeel, SetFlag } from "@/components/session/setListRows";
 import { BottomActionSplit } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton, BottomDockLink } from "@/components/layout/BottomDockButton";
 import { ContentRail } from "@/components/layout/ContentRail";
@@ -116,6 +118,9 @@ export function SessionPageClient({
   updateSessionExerciseCopilotFeedbackAction,
   updateSessionExerciseProgressionAction,
   updateSessionExerciseTimerAction,
+  updateSetFeelAction,
+  initialSetFeels,
+  initialSetFlags,
   disableDraftPersistence = false,
 }: {
   userId: string;
@@ -141,6 +146,10 @@ export function SessionPageClient({
   deleteSetAction: (payload: { sessionId: string; sessionExerciseId: string; setId: string }) => Promise<ActionResult>;
   updateSessionExerciseCopilotFeedbackAction?: CopilotFeedbackUpdateAction;
   updateSessionExerciseProgressionAction: ProgressionUpdateAction;
+  /** Saves per-set feel. Passed only while the feel flag is on (src/lib/session-set-feel-flag.ts); absent = nothing is saved. */
+  updateSetFeelAction?: UpdateSetFeelAction;
+  initialSetFeels?: Readonly<Record<string, SetFeel>>;
+  initialSetFlags?: Readonly<Record<string, SetFlag>>;
   updateSessionExerciseTimerAction?: (payload: {
     sessionId: string;
     sessionExerciseId: string;
@@ -335,7 +344,8 @@ export function SessionPageClient({
     );
 
   return (
-    <WorkoutSetFeelProvider>
+    <WorkoutSetFeelProvider initialFeels={initialSetFeels} initialFlags={initialSetFlags}>
+    {updateSetFeelAction ? <SetFeelPersistence sessionId={sessionId} action={updateSetFeelAction} /> : null}
     <WorkoutDockProvider>
     <ScrollScreenWithBottomActions className={cn(appTokens.currentSessionScreenStack, "overflow-x-clip [touch-action:pan-x_pan-y]")} floatingHeader={floatingHeader} noticePlacement="above-dock">
       <PublishBottomActions>

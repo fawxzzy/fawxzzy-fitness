@@ -42,6 +42,8 @@ function renderSession(options: {
   initialDurationSeconds?: number;
   sessionId?: string;
   updateSessionExerciseTimerAction?: (payload: { sessionId: string; sessionExerciseId: string; command: string }) => Promise<unknown>;
+  updateSessionExerciseCopilotFeedbackAction?: (payload: { sessionId: string; sessionExerciseId: string; signal: string | null; note: string | null; effort: number | null }) => Promise<unknown>;
+  updateSetFeelAction?: (payload: { sessionId: string; sessionExerciseId: string; setId: string; feel: string | null; flag: string | null }) => Promise<unknown>;
 }) {
   const { router } = createRouterSpy();
   const noop = async () => ({ ok: true as const });
@@ -67,6 +69,8 @@ function renderSession(options: {
           deleteSetAction={noop}
           updateSessionExerciseProgressionAction={noop as never}
           updateSessionExerciseTimerAction={options.updateSessionExerciseTimerAction as never}
+          updateSessionExerciseCopilotFeedbackAction={options.updateSessionExerciseCopilotFeedbackAction as never}
+          updateSetFeelAction={options.updateSetFeelAction as never}
           disableDraftPersistence
         />
     </AppProviders>,
@@ -655,4 +659,37 @@ test("Session: swiping left opens the next exercise with a slide-in, swiping rig
   drag([100, 300], [280, 300]);
   await waitFor(() => assert.ok(panelOf("a")), { timeout: 2000 });
   assert.equal(document.querySelector('[data-session-exercise-row-id="a"]')?.getAttribute("data-exercise-slide"), "previous");
+});
+
+test("Session: a finished exercise's set feel rolls up into its feedback, and feel is saved only when the persistence action is passed", async () => {
+  const feedback: Array<{ signal: string | null; sessionExerciseId: string }> = [];
+  const saved: Array<{ feel: string | null; flag: string | null; sessionExerciseId: string; setId: string }> = [];
+  const calls: AddSetPayload[] = [];
+  renderSession({
+    sessionId: "s-rollup",
+    exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 1, targetSetsMax: 1 })],
+    addSetAction: acceptingAddSet(calls) as never,
+    updateSessionExerciseCopilotFeedbackAction: async (payload) => {
+      feedback.push({ signal: payload.signal, sessionExerciseId: payload.sessionExerciseId });
+      return { ok: true as const, data: { signal: payload.signal, note: null, effort: null, updatedAt: null } };
+    },
+    updateSetFeelAction: async (payload) => {
+      saved.push({ feel: payload.feel, flag: payload.flag, sessionExerciseId: payload.sessionExerciseId, setId: payload.setId });
+      return { ok: true as const };
+    },
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  fireEvent.click(document.querySelector('[data-dock-log="true"] [data-logger-primary="true"]') as HTMLButtonElement);
+  await waitFor(() => assert.equal(calls.length, 1));
+  const feelRow = await waitFor(() => {
+    const row = document.querySelector<HTMLElement>('[data-set-feel-row="true"]');
+    assert.ok(row);
+    return row;
+  });
+  fireEvent.click(within(feelRow).getByRole("button", { name: "Hard" }));
+  await waitFor(() => assert.equal(saved.length, 1));
+  assert.equal(saved[0].feel, "hard");
+  assert.equal(saved[0].sessionExerciseId, "a");
+  await waitFor(() => assert.deepEqual(feedback, [{ signal: "too_hard", sessionExerciseId: "a" }]), { timeout: 8000 });
 });

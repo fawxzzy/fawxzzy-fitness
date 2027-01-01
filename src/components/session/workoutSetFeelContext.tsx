@@ -16,6 +16,8 @@ export type WorkoutSetFeelValue = {
   feels: Readonly<Record<string, SetFeel>>;
   flags: Readonly<Record<string, SetFlag>>;
   lastLogged: LastLoggedSet | null;
+  /** Which exercise each reported set belongs to (feel is keyed by set id; the roll-up and persistence need the owner). */
+  exerciseOfSet: Readonly<Record<string, string>>;
   /** Called by the set list when a new set shows up on the open exercise. */
   reportLogged: (sessionExerciseId: string, setId: string) => void;
   setFeel: (setId: string, feel: SetFeel | null) => void;
@@ -28,6 +30,7 @@ const NOOP_VALUE: WorkoutSetFeelValue = {
   feels: EMPTY_FEELS,
   flags: EMPTY_FLAGS,
   lastLogged: null,
+  exerciseOfSet: Object.freeze({}),
   reportLogged: () => undefined,
   setFeel: () => undefined,
   setFlag: () => undefined,
@@ -52,8 +55,10 @@ export function WorkoutSetFeelProvider({
   const [feels, setFeels] = useState<Record<string, SetFeel>>(() => ({ ...(initialFeels ?? {}) }));
   const [flags, setFlags] = useState<Record<string, SetFlag>>(() => ({ ...(initialFlags ?? {}) }));
   const [lastLogged, setLastLogged] = useState<LastLoggedSet | null>(null);
+  const [exerciseOfSet, setExerciseOfSet] = useState<Record<string, string>>({});
 
   const reportLogged = useCallback((sessionExerciseId: string, setId: string) => {
+    setExerciseOfSet((current) => (current[setId] === sessionExerciseId ? current : { ...current, [setId]: sessionExerciseId }));
     setLastLogged((current) => (current?.setId === setId ? current : { sessionExerciseId, setId, loggedAt: Date.now() }));
   }, []);
   const setFeel = useCallback((setId: string, feel: SetFeel | null) => {
@@ -80,8 +85,8 @@ export function WorkoutSetFeelProvider({
   }, []);
 
   const value = useMemo<WorkoutSetFeelValue>(
-    () => ({ feels, flags, lastLogged, reportLogged, setFeel, setFlag }),
-    [feels, flags, lastLogged, reportLogged, setFeel, setFlag],
+    () => ({ feels, flags, lastLogged, exerciseOfSet, reportLogged, setFeel, setFlag }),
+    [feels, flags, lastLogged, exerciseOfSet, reportLogged, setFeel, setFlag],
   );
   return <WorkoutSetFeelContext.Provider value={value}>{children}</WorkoutSetFeelContext.Provider>;
 }
