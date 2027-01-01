@@ -12,6 +12,7 @@ import { appTokens } from "@/components/ui/app/tokens";
 import { useToast } from "@/components/ui/ToastProvider";
 import { SessionExerciseBlock } from "@/components/session/SessionExerciseBlock";
 import { WorkoutProgressHeader } from "@/components/session/WorkoutProgressHeader";
+import { ExerciseMoreSheet } from "@/components/session/ExerciseMoreSheet";
 import type { WorkoutProgressItem } from "@/components/session/workoutProgress";
 import {
   SessionExerciseRowCard,
@@ -448,6 +449,9 @@ export function SessionExerciseFocus({
   );
   const [timerTogglePendingIds, setTimerTogglePendingIds] = useState<readonly string[]>([]);
   const [exerciseInfoExerciseId, setExerciseInfoExerciseId] = useState<string | null>(null);
+  // The exercise whose More sheet is open (v6 PR 8). The sheet renders inside that exercise's row only.
+  const [moreSheetExerciseId, setMoreSheetExerciseId] = useState<string | null>(null);
+  const addExerciseHref = `/session/${sessionId}/add-exercise?returnTo=${encodeURIComponent(`/session/${sessionId}`)}`;
   const [answeredFeedbackExerciseIds, setAnsweredFeedbackExerciseIds] = useState<Set<string>>(() => new Set(
     Object.entries(cachedSessionState?.savedFeedbackByExerciseId ?? {})
       .filter(([, feedback]) => hasSavedSessionExerciseFeedback(feedback))
@@ -1178,23 +1182,23 @@ export function SessionExerciseFocus({
 
   // Remove from workout (More menu, after the confirm). Online only: it deletes the session row, so there is no offline
   // queue for it. The row collapses at once and comes back with an error notice if the server refuses.
-  const handleRemoveExercise = useCallback(async (exerciseId: string) => {
+  const handleRemoveExercise = useCallback(async (exerciseId: string): Promise<boolean> => {
     if (removingExerciseIds.includes(exerciseId)) {
-      return;
+      return false;
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       toast.error("Removing an exercise needs a connection.");
-      return;
+      return false;
     }
     const guard = removeGuardRef.current;
     const guardRow = guard.rows.get(exerciseId);
     if (guard.savingIds.includes(exerciseId) || guardRow?.isQuickLogPending) {
       toast.error("A set is still saving. Try again in a moment.");
-      return;
+      return false;
     }
     if ((guardRow?.loggedSetCount ?? 0) > 0) {
       toast.error(REMOVE_EXERCISE_HAS_SETS_ERROR);
-      return;
+      return false;
     }
 
     const restore = () => setRemovingExerciseIds((current) => current.filter((id) => id !== exerciseId));
@@ -1211,14 +1215,16 @@ export function SessionExerciseFocus({
       if (!result.ok) {
         restore();
         toast.error(result.error || "Could not remove exercise.");
-        return;
+        return false;
       }
       // Success: the id is dropped by the prune effect once the refresh no longer lists the row (dropping it here would
       // flash the row back until the refresh lands).
       router.refresh();
+      return true;
     } catch {
       restore();
       toast.error("Could not remove exercise.");
+      return false;
     }
   }, [onSelectedExerciseIdChange, removeExerciseAction, removingExerciseIds, router, selectedExerciseId, sessionId, toast]);
 
@@ -1235,7 +1241,11 @@ export function SessionExerciseFocus({
 
   return (
     <div className={appTokens.currentSessionFocusStack} data-row-interaction={contract.rowInteraction}>
-      <WorkoutProgressHeader items={workoutProgressItems} selectedExerciseId={selectedExerciseId} />
+      <WorkoutProgressHeader
+        items={workoutProgressItems}
+        selectedExerciseId={selectedExerciseId}
+        onOpenMore={selectedExerciseId ? () => setMoreSheetExerciseId(selectedExerciseId) : undefined}
+      />
       {/* 8px between cards: each SessionExerciseBlock carries pb-2, the list adds nothing (a collapsing removed row
           leaves no gap behind). */}
       <ul className="flex flex-col">
@@ -1453,33 +1463,6 @@ export function SessionExerciseFocus({
                   showProgressionControls={!isStretchHub}
                   updateProgressionAction={updateSessionExerciseProgressionAction}
                   bottomDockCenter={bottomDockCenter}
-                  loggerLeadingAction={(
-                    <SessionCardMoreMenu
-                      exerciseName={exercise.name}
-                      skipLabel={rowState.skipActionLabel}
-                      skipActionIntent={rowState.skipActionIntent}
-                      isSkipPending={rowViewModel.isSkipPending}
-                      skipInactive={rowViewModel.isSkipPending || rowViewModel.isQuickLogPending || rowState.isSkipDisabled}
-                      removeInactive={rowViewModel.isSkipPending || rowViewModel.isQuickLogPending}
-                      onSkip={() => {
-                        void handleSkipToggle(
-                          exercise.id,
-                          baseRowViewModel.isSkipped,
-                          effectiveIsHidden,
-                          progressState.isGoalCompleted,
-                          rowViewModel.isQuickLogPending,
-                          rowViewModel.isSkipPending,
-                          setCount,
-                        );
-                      }}
-                      onRemove={canOfferRemove ? () => handleRemoveExercise(exercise.id) : undefined}
-                      timerVisible={isExerciseTimerVisible}
-                      timerInactive={timerTogglePendingIds.includes(exercise.id)}
-                      onToggleTimer={updateSessionExerciseTimerAction
-                        ? () => handleExerciseTimerToggle(exercise.id, !isExerciseTimerVisible)
-                        : undefined}
-                    />
-                  )}
                   fallbackGoalLabel={exercise.goalLabel}
                   reportDraftState={isExpanded}
                   draftFormState={draftState?.formState ?? null}
@@ -1575,7 +1558,7 @@ export function SessionExerciseFocus({
                   );
                 }}
                 // Remove is offered only online and before any set is logged: once sets exist, Skip keeps them (no data loss).
-                onRemove={canOfferRemove ? () => handleRemoveExercise(exercise.id) : undefined}
+                onRemove={canOfferRemove ? () => { void handleRemoveExercise(exercise.id); } : undefined}
               onPress={async () => {
                 if (rowViewModel.isQuickLogPending || rowViewModel.isSkipPending || rowState.isQuickLogDisabled) {
                   return;
@@ -1782,6 +1765,38 @@ export function SessionExerciseFocus({
                     footer={collapsedFooter}
                   />
                 )}
+                {isExpanded ? (
+                  <ExerciseMoreSheet
+                    open={moreSheetExerciseId === exercise.id}
+                    onClose={() => setMoreSheetExerciseId(null)}
+                    exerciseName={exercise.name}
+                    skipped={baseRowViewModel.isSkipped}
+                    skipPending={rowViewModel.isSkipPending}
+                    skipDisabled={rowViewModel.isQuickLogPending || rowState.isSkipDisabled}
+                    timerVisible={isExerciseTimerVisible}
+                    timerInactive={timerTogglePendingIds.includes(exercise.id)}
+                    removeInactive={rowViewModel.isSkipPending || rowViewModel.isQuickLogPending}
+                    addHref={addExerciseHref}
+                    onAbout={() => setExerciseInfoExerciseId(exercise.exerciseId)}
+                    // PR 9 EXTENSION POINT: pass onNewWorkingWeight here to show "New working weight" (progression prompt).
+                    onSwap={canOfferRemove ? async () => {
+                      if (await handleRemoveExercise(exercise.id)) router.push(addExerciseHref);
+                    } : undefined}
+                    onToggleTimer={updateSessionExerciseTimerAction
+                      ? () => handleExerciseTimerToggle(exercise.id, !isExerciseTimerVisible)
+                      : undefined}
+                    onSkip={() => handleSkipToggle(
+                      exercise.id,
+                      baseRowViewModel.isSkipped,
+                      effectiveIsHidden,
+                      progressState.isGoalCompleted,
+                      rowViewModel.isQuickLogPending,
+                      rowViewModel.isSkipPending,
+                      setCount,
+                    )}
+                    onRemove={canOfferRemove ? () => { void handleRemoveExercise(exercise.id); } : undefined}
+                  />
+                ) : null}
               </SessionExerciseBlock>
             </li>
           );

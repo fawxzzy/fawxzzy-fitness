@@ -214,14 +214,15 @@ test("More menu: the shared Menu with Skip/Hide and Remove; Remove asks first an
   assert.match(rows, /<ConfirmDestructiveModal[\s\S]*title=\{`Remove \$\{exerciseName\}\?`\}[\s\S]*cancelLabel="Keep"/);
 
   const focus = readSource("../SessionExerciseFocus.tsx");
-  assert.equal((focus.match(/onRemove=\{canOfferRemove \? \(\) => handleRemoveExercise\(exercise\.id\) : undefined\}/g) ?? []).length, 2, "card bar and expanded logger");
+  assert.equal((focus.match(/onRemove=\{canOfferRemove \? \(\) => \{ void handleRemoveExercise\(exercise\.id\); \} : undefined\}/g) ?? []).length, 2, "card bar and the open exercise's More sheet");
   assert.match(focus, /const canOfferRemove = setCount === 0 && isOnline && !loggerSavingIds\.includes\(exercise\.id\);/, "online, no sets, no save in flight");
   assert.match(focus, /onLogRequestPendingChange=\{\(pending\) => \{\s*handleLoggerSavingChange\(exercise\.id, pending\);/);
   assert.match(focus, /guard\.savingIds\.includes\(exerciseId\) \|\| guardRow\?\.isQuickLogPending/, "the confirm re-checks a save in flight");
   assert.match(focus, /toast\.error\(REMOVE_EXERCISE_HAS_SETS_ERROR\)/, "the confirm re-checks the latest set count");
   assert.match(focus, /Removing an exercise needs a connection\./);
   assert.match(readSource("./SetLoggerCard.tsx"), /onLogRequestPendingChangeRef\.current\?\.\(isLogRequestPending\)/);
-  assert.match(focus, /loggerLeadingAction=\{\(\s*<SessionCardMoreMenu/, "the expanded logger has the same More menu");
+  assert.doesNotMatch(focus, /loggerLeadingAction=/, "v6: the open exercise's More lives in the progress header sheet, not in the logger strip");
+  assert.match(focus, /<ExerciseMoreSheet[\s\S]*onRemove=\{canOfferRemove/, "the sheet carries Remove with the same guard");
 });
 
 test("Skip / Hide / Unskip hands focus to the swapped card (restore action or More), never drops it to the page", () => {

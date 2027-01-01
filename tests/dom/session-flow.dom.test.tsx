@@ -523,7 +523,7 @@ test("Session: a save that lands after the user opened another card never yanks 
   assert.equal(panelOf("a"), null);
 });
 
-test("Session: the timer is shown and hidden from the open card's More menu", async () => {
+test("Session: the timer is shown and hidden from the More sheet of the open exercise", async () => {
   const commands: string[] = [];
   renderSession({
     sessionId: "s-timer",
@@ -538,17 +538,71 @@ test("Session: the timer is shown and hidden from the open card's More menu", as
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  const panel = panelOf("a") as HTMLElement;
-  const more = panel.querySelector<HTMLButtonElement>('[data-logger-actions="true"] button[aria-haspopup]');
-  assert.ok(more, "the More menu sits next to Log set");
+  const more = document.querySelector<HTMLButtonElement>('[data-workout-more="true"]');
+  assert.ok(more, "the More chip sits in the progress header");
 
   fireEvent.click(more);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Show timer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Show timer" }));
   await waitFor(() => assert.deepEqual(commands, ["enable"]));
 
   fireEvent.click(more);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Hide timer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Hide timer" }));
   await waitFor(() => assert.deepEqual(commands, ["enable", "disable"]));
+});
+
+test("Session: the More chip opens the exercise sheet (About, Swap, Skip for today, Add another); Skip for today toasts with Undo", async () => {
+  const toggles: string[] = [];
+  const { router } = createRouterSpy();
+  const noop = async () => ({ ok: true as const });
+  render(
+    <AppProviders router={router} pathname="/session/s-more">
+      <SessionPageClient
+        userId="u1"
+        sessionId="s-more"
+        initialDurationSeconds={0}
+        initialIsSessionCompleted={false}
+        performedAt={new Date().toISOString()}
+        routineName="Atlas Routine"
+        sessionDayName="Lower A"
+        unitLabel="lbs"
+        exercises={[exercise({ id: "a", name: "Zed Press" }), exercise({ id: "b", name: "Yew Row" })]}
+        saveSessionAction={noop}
+        requestedReturnTo="/today"
+        quickAddAction={<button type="button">Add</button>}
+        addSetAction={noop as never}
+        syncQueuedSetLogsAction={(async () => ({ ok: true as const, data: { results: [] } })) as never}
+        toggleSkipAction={(async (formData: FormData) => {
+          toggles.push(String(formData.get("sessionExerciseId")));
+          return { ok: true as const };
+        }) as never}
+        removeExerciseAction={noop}
+        deleteSetAction={noop}
+        updateSessionExerciseProgressionAction={noop as never}
+        disableDraftPersistence
+      />
+    </AppProviders>,
+  );
+  assert.equal(document.querySelector('[data-workout-more="true"]'), null, "no exercise is open, so no More chip yet");
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  fireEvent.click(document.querySelector('[data-workout-more="true"]') as HTMLButtonElement);
+  const sheet = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-exercise-more-sheet="true"]');
+    assert.ok(el);
+    return el;
+  });
+  for (const label of ["About this exercise", "Swap exercise", "Skip for today", "Add another exercise"]) {
+    assert.ok(within(sheet).getByText(label), label + " is offered");
+  }
+  assert.equal(within(sheet).queryByText("New working weight"), null, "New working weight waits for PR 9");
+  const add = sheet.querySelector<HTMLAnchorElement>('[data-more-row="add"]');
+  assert.match(add?.getAttribute("href") ?? "", /^\/session\/s-more\/add-exercise\?returnTo=/);
+
+  fireEvent.click(within(sheet).getByText("Skip for today"));
+  await waitFor(() => assert.deepEqual(toggles, ["a"]));
+  await screen.findByText("Skipped for today.");
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => assert.deepEqual(toggles, ["a", "a"]));
 });
 
 test("Session: a set notice shows in the overlay above the dock and leaves the card list untouched", async () => {
