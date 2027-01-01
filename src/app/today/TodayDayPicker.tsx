@@ -1,10 +1,13 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { type ReactNode, useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TodayStartButton } from "@/app/today/TodayStartButton";
-import { TodayExerciseCard } from "@/app/today/TodayExerciseCard";
+import { TodayExerciseList } from "@/app/today/TodayExerciseList";
+import { TodayWeekStrip } from "@/app/today/TodayWeekStrip";
+import { TodayDayBlock } from "@/app/today/TodayDayBlock";
+import { TodayFirstTimeTip, TodayMissedDayCard, TodayRestCard, TodayShiftNote } from "@/app/today/TodayV6Cards";
 import { TodayDayStateCard } from "@/app/today/TodayDayStateCard";
 import { TodayEmptyDayCard } from "@/app/today/TodayEmptyDayCard";
 import { resolveTodayNextUp } from "@/app/today/todayNextUp";
@@ -16,7 +19,26 @@ import { ROUTINE_CONTENT_GAP_CLASS_NAME } from "@/components/day-list/RoutineDay
 import { useHasBottomActions, usePublishBottomActions } from "@/components/layout/bottom-actions";
 import { BottomDockButton } from "@/components/layout/BottomDockButton";
 import { BottomActionSingle } from "@/components/layout/CanonicalBottomActions";
-import { CardActionRow, cardTokens } from "@/components/ui/card-system";
+import { CardActionRow } from "@/components/ui/card-system";
+import { buildTodayDayStats } from "@/lib/today-day-stats";
+import {
+  buildTodayWeek,
+  findMissedDay,
+  formatTodayHeaderDate,
+  getShiftDays,
+  getWeekStartDate,
+  type TodayWeekCell,
+} from "@/lib/today-week";
+import {
+  resolveTodayWeekPrefs,
+  withoutShift,
+  withoutSkippedDate,
+  withShift,
+  withSkippedDate,
+  withTipDismissed,
+  type TodayWeekPrefs,
+} from "@/lib/today-week-prefs";
+import { writeTodayWeekPrefsCookie } from "@/lib/today-week-prefs-client";
 import { ConfirmDestructiveModal } from "@/components/ui/ConfirmDestructiveModal";
 import { useToast } from "@/components/ui/ToastProvider";
 import { PromoteCelebration, type PromoteStatRow } from "@/components/workout/PromoteCelebration";
@@ -63,6 +85,8 @@ type TodayExercise = {
   targets: string | null;
   targetSetsMin?: number | null;
   targetSetsMax?: number | null;
+  /** Planned duration of a timed or cardio exercise (routine_day_exercises.target_duration_seconds). */
+  targetSeconds?: number | null;
   primary_muscle: string | null;
   equipment: string | null;
   movement_pattern: string | null;
@@ -79,6 +103,20 @@ type TodayExercise = {
   progressionStateLabel?: string | null;
   /** "Last: 5 × 225 lb" from exercise_stats (todayLastPerformance.ts); the compact row's only meta line. */
   lastLine?: string | null;
+};
+
+/** Week strip data the server resolved for Today (v6 PR 7). Absent in previews that show a single day. */
+export type TodayWeekData = {
+  routineId: string;
+  /** Routine day per date (resolveRoutineSchedule) for getWeekLookupDates(todayDate). */
+  dayIndexByDate: Record<string, number | null>;
+  /** Dates with a finished workout on this routine. */
+  doneDates: string[];
+  routineStartDate: string | null;
+  scheduleMode: string | null;
+  initialPrefs: TodayWeekPrefs;
+  /** No finished workout yet: show the first-time tip until it is dismissed. */
+  showFirstTimeTip: boolean;
 };
 
 type TodayDay = {
@@ -201,7 +239,7 @@ function resolveTodayProgressionTargetDisplayPair(item: ProgressionReviewDisplay
 
 export function TodayDayPicker({
   days,
-  currentDayIndex,
+  currentDayIndex: serverCurrentDayIndex,
   noScheduledDayMessage = null,
   inProgressSessionId,
   completedDayIndexes,
@@ -222,6 +260,7 @@ export function TodayDayPicker({
   promoteExerciseAction,
   todayDate = null,
   doneToday = false,
+  week = null,
 }: {
   days: TodayDay[];
   currentDayIndex: number | null;
@@ -273,7 +312,41 @@ export function TodayDayPicker({
   todayDate?: string | null;
   /** A workout on this routine was finished today and none is in progress: today's day shows "Done today". */
   doneToday?: boolean;
+  /** Week strip, missed-day card, Shift and Skip (v6 PR 7). Needs `todayDate`. */
+  week?: TodayWeekData | null;
 }) {
+  const weekActive = Boolean(week && todayDate);
+  const [weekPrefs, setWeekPrefs] = useState<TodayWeekPrefs | null>(week?.initialPrefs ?? null);
+  const weekPrefsRef = useRef<TodayWeekPrefs | null>(week?.initialPrefs ?? null);
+  const updateWeekPrefs = useCallback((update: (previous: TodayWeekPrefs) => TodayWeekPrefs) => {
+    const previous = weekPrefsRef.current;
+    if (!previous) {
+      return;
+    }
+    const next = update(previous);
+    weekPrefsRef.current = next;
+    setWeekPrefs(next);
+    writeTodayWeekPrefsCookie(next);
+  }, []);
+  const weekShift = weekActive ? weekPrefs?.shift ?? null : null;
+  const buildWeekCells = useCallback((shift: TodayWeekPrefs["shift"]) => {
+    if (!week || !todayDate) {
+      return [] as TodayWeekCell[];
+    }
+    return buildTodayWeek({
+      todayDate,
+      dayIndexByDate: week.dayIndexByDate,
+      days: days.map((day) => ({ dayIndex: day.dayIndex, isRest: day.isRest, isOptional: day.isOptional })),
+      doneDates: week.doneDates,
+      routineStartDate: week.routineStartDate,
+      shift,
+    });
+  }, [days, todayDate, week]);
+  const weekCells = useMemo(() => buildWeekCells(weekShift), [buildWeekCells, weekShift]);
+  // A Shift moves which routine day falls on today; everywhere below, "today's day" means this one.
+  const shiftedTodayDayIndex = weekShift ? weekCells.find((cell) => cell.isToday)?.dayIndex ?? null : null;
+  const currentDayIndex = shiftedTodayDayIndex ?? serverCurrentDayIndex;
+  const [selectedDate, setSelectedDate] = useState<string | null>(weekActive ? todayDate : null);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(() => initialSelectedDayIndex ?? currentDayIndex ?? days[0]?.dayIndex ?? 1);
   const [isPickerOpen, setIsPickerOpen] = useState(initialPickerOpen);
   const [selectedDayAppliedPins, setSelectedDayAppliedPins] = useState<ProgressionAppliedPin[]>([]);
@@ -372,6 +445,78 @@ export function TodayDayPicker({
   }, []);
 
   const selectedDay = mode.selectedDay;
+
+  // Week strip (v6 PR 7). The selected cell is the tapped date while it still shows the selected routine day; a day picked
+  // from Switch day (no date) falls back to the first matching cell, today or later first.
+  const selectedCell = useMemo(() => {
+    if (!weekActive) {
+      return null;
+    }
+    const tapped = weekCells.find((cell) => cell.date === selectedDate);
+    if (tapped && tapped.dayIndex === selectedDayIndex) {
+      return tapped;
+    }
+    return weekCells.find((cell) => cell.dayIndex === selectedDayIndex && !cell.isPast)
+      ?? weekCells.find((cell) => cell.dayIndex === selectedDayIndex)
+      ?? null;
+  }, [selectedDate, selectedDayIndex, weekActive, weekCells]);
+  const missedCell = useMemo(() => (
+    weekActive && weekPrefs
+      ? findMissedDay({ cells: weekCells, skippedDates: weekPrefs.skippedDates, shifted: Boolean(weekShift) })
+      : null
+  ), [weekActive, weekCells, weekPrefs, weekShift]);
+  const dayNameByIndex = useMemo(() => Object.fromEntries(
+    days.map((day) => [day.dayIndex, formatRoutineDayStableDisplayName({ name: day.name, dayIndex: day.dayIndex, startDate })]),
+  ) as Record<number, string>, [days, startDate]);
+  const previewWeekCell = useCallback((cell: TodayWeekCell) => {
+    if (cell.dayIndex === null) {
+      return;
+    }
+    // A preview only: nothing is started or saved.
+    setSelectedDayIndex(cell.dayIndex);
+    setSelectedDate(cell.date);
+    setIsPickerOpen(false);
+  }, []);
+  const undoShiftWeek = useCallback(() => {
+    updateWeekPrefs(withoutShift);
+    if (serverCurrentDayIndex !== null) {
+      setSelectedDayIndex(serverCurrentDayIndex);
+    }
+    setSelectedDate(todayDate);
+  }, [serverCurrentDayIndex, todayDate, updateWeekPrefs]);
+  const shiftMissedWeek = () => {
+    if (!missedCell || !week || !todayDate) {
+      return;
+    }
+    const shiftDays = getShiftDays({ missedDate: missedCell.date, todayDate });
+    if (shiftDays === null) {
+      return;
+    }
+    // From today on, each date shows the routine day that belonged "shiftDays" earlier, so today shows the missed day.
+    // Earlier dates keep what they showed (history stays as it was).
+    const shift = { fromDate: todayDate, days: shiftDays };
+    updateWeekPrefs((previous) => withShift(previous, { routineId: week.routineId, weekStart: getWeekStartDate(todayDate), shift }));
+    const shiftedToday = buildWeekCells(shift).find((cell) => cell.isToday)?.dayIndex ?? null;
+    if (shiftedToday !== null) {
+      setSelectedDayIndex(shiftedToday);
+    }
+    setSelectedDate(todayDate);
+    toast.info(`Week shifted by ${shiftDays} ${shiftDays === 1 ? "day" : "days"}.`, {
+      durationMs: 8000,
+      action: { label: "Undo", onClick: undoShiftWeek },
+    });
+  };
+  const skipMissedDay = () => {
+    if (!missedCell || !week) {
+      return;
+    }
+    const skippedDate = missedCell.date;
+    updateWeekPrefs((previous) => withSkippedDate(previous, { routineId: week.routineId, date: skippedDate }));
+    toast.info("Skipped. Your week carries on.", {
+      durationMs: 8000,
+      action: { label: "Undo", onClick: () => updateWeekPrefs((previous) => withoutSkippedDate(previous, skippedDate)) },
+    });
+  };
   const selectedDayProgressionReviewItems = useMemo(() => {
     if (!selectedDay) {
       return [];
@@ -727,8 +872,59 @@ export function TodayDayPicker({
       return null;
     }
 
+    if (weekActive) {
+      return <TodayRestCard canTrainAnyway={Boolean(selectedDayNextUp)} onTrainAnyway={() => selectedDayNextUp?.onShow()} />;
+    }
+
     return <TodayEmptyDayCard kind="rest" nextUp={selectedDayNextUp} />;
-  }, [mode.dayPickerOpen, mode.restDay, selectedDay, selectedDayNextUp]);
+  }, [mode.dayPickerOpen, mode.restDay, selectedDay, selectedDayNextUp, weekActive]);
+
+  // v6 PR 7 nodes around the list: the missed-day card and shift note (today's view only), the day block, the tip.
+  const viewingToday = Boolean(selectedCell?.isToday);
+  const missedDayNode = weekActive && missedCell && missedCell.dayIndex !== null && viewingToday
+    && !mode.dayPickerOpen && !inProgressSessionId && !showDoneToday
+    ? (
+      <TodayMissedDayCard
+        weekdayLong={missedCell.weekdayLong}
+        dayName={dayNameByIndex[missedCell.dayIndex] ?? "your workout"}
+        canShift={week?.scheduleMode !== "rolling_n_day" && getShiftDays({ missedDate: missedCell.date, todayDate: todayDate ?? "" }) !== null}
+        onDoItToday={() => previewWeekCell(missedCell)}
+        onShiftWeek={shiftMissedWeek}
+        onSkip={skipMissedDay}
+      />
+    )
+    : null;
+  const shiftNoteNode = weekActive && weekShift && !mode.dayPickerOpen
+    ? <TodayShiftNote days={weekShift.days} onUndo={undoShiftWeek} />
+    : null;
+  const weekStripNode = weekActive && !mode.dayPickerOpen
+    ? (
+      <TodayWeekStrip
+        cells={weekCells}
+        selectedDate={selectedCell?.date ?? null}
+        dayNameByIndex={dayNameByIndex}
+        onSelectDate={previewWeekCell}
+      />
+    )
+    : null;
+  const dayBlockNode = useMemo(() => {
+    if (!weekActive || mode.dayPickerOpen || !selectedDay || selectedDay.isRest || noScheduledDayMessage?.trim()) {
+      return null;
+    }
+    const rolling = week?.scheduleMode === "rolling_n_day";
+    const position = rolling ? `Day ${selectedDay.dayIndex} of ${days.length}` : selectedCell?.weekdayLong ?? null;
+    return (
+      <TodayDayBlock
+        eyebrow={[routineName.trim(), position].filter(Boolean).join(" \u00b7 ")}
+        title={formatRoutineDayStableDisplayName({ name: selectedDay.name, dayIndex: selectedDay.dayIndex, startDate })}
+        stats={buildTodayDayStats(selectedDay.exercises)}
+      />
+    );
+  }, [days.length, mode.dayPickerOpen, noScheduledDayMessage, routineName, selectedCell?.weekdayLong, selectedDay, startDate, week?.scheduleMode, weekActive]);
+  const firstTimeTipNode = weekActive && week?.showFirstTimeTip && weekPrefs && !weekPrefs.tipDismissed
+    && !mode.dayPickerOpen && selectedDay && !selectedDay.isRest && selectedDay.exercises.length > 0
+    ? <TodayFirstTimeTip onDismiss={() => updateWeekPrefs(withTipDismissed)} />
+    : null;
   // `noScheduledDayMessage` is a presence flag now: the card has no second line, so its text is not shown.
   // [Edit routine] opens the routine editor (/routines/[id]/edit?returnTo=/today), where the schedule is set; back returns to Today.
   const noScheduledDayNotice = useMemo(() => {
@@ -780,7 +976,7 @@ export function TodayDayPicker({
       <ScreenHeader
         kind="tab"
         title="Today"
-        subtitle={formatTodayHeaderSubtitle(
+        subtitle={(weekActive && todayDate ? formatTodayHeaderDate(todayDate) : null) ?? formatTodayHeaderSubtitle(
           formatRoutineDayStableDisplayName({ name: selectedDay.name, dayIndex: selectedDay.dayIndex, startDate }),
           routineName,
           { dayIndex: selectedDay.dayIndex, dayCount: days.length },
@@ -915,6 +1111,16 @@ export function TodayDayPicker({
                   />
                 ) : null}
 
+                {weekStripNode}
+
+                {dayBlockNode}
+
+                {shiftNoteNode}
+
+                {missedDayNode}
+
+                {firstTimeTipNode}
+
                 {selectedDayRestCard ?? selectedDaySummaryNode}
 
                 {noScheduledDayNotice ?? emptyTrainingDayCard}
@@ -922,8 +1128,9 @@ export function TodayDayPicker({
                 {doneTodayCard}
 
                 {mode.dayRowsVisible && hasSelectedDayRows && !showDoneToday ? (
-                  <ul className={cardTokens.list}>
-                    {selectedDay.exercises.map((exercise) => {
+                  <TodayExerciseList
+                    exercises={selectedDay.exercises}
+                    getRowExtras={(exercise) => {
                       const cardReadyItem = selectedDayProgressionItemByExerciseId.get(exercise.id) ?? null;
                       const cardAppliedPin = findSelectedDayAppliedPinForExercise(exercise.id);
                       const cardActionPending = isCardActionPending && (
@@ -954,13 +1161,8 @@ export function TodayDayPicker({
                         : null;
                       const cardActionIntent = cardReadyItem ? getTodayProgressionActionIntent(cardReadyItem) : "positive";
                       const cardActionArrowClassName = cardReadyItem ? getTodayProgressionActionArrowClassName(cardReadyItem) : "text-[rgb(var(--accent-divider-rgb)/0.95)]";
-                      return (
-                        <li key={exercise.id} className="min-w-0">
-                          <TodayExerciseCard
-                            exercise={exercise}
-                            surface="today"
-                            compact
-                            progress={cardProgressFill.fill ? {
+                      return {
+                        progress: cardProgressFill.fill ? {
                               label: `Progression: ${cardProgressFill.fill.label}`,
                               percent: cardProgressFill.fill.percent,
                               tone: cardProgressFill.state === "ready" ? "complete" : "default",
@@ -968,8 +1170,8 @@ export function TodayDayPicker({
                                 onPromote: () => openTodayPromoteFlow(cardReadyItem),
                                 pending: cardActionPending,
                               } : null,
-                            } : null}
-                            footer={cardProgressionAction ? (
+                            } : null,
+                        footer: cardProgressionAction ? (
                               <CardActionRow
                                 label={`Progression update for ${exercise.name}`}
                                 actions={[{
@@ -1019,12 +1221,10 @@ export function TodayDayPicker({
                                   ),
                                 }]}
                               />
-                            ) : undefined}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            ) : undefined,
+                      };
+                    }}
+                  />
                 ) : null}
 
                 {switchDayLink}

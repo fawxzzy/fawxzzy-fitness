@@ -175,6 +175,9 @@ const tapToggle = async (page) => {
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
 const pressFlip = async (panel) => { const button = panel.locator('button').first(); try { await button.click({ timeout: 4000 }); } catch { await button.dispatchEvent('click'); } };
 
+// A real tap first; WebKit on Windows cannot scroll a button into view inside the app's own scroller, so fall back to a DOM click there.
+const tap = async (loc) => { try { await loc.click({ timeout: 4000 }); } catch { await loc.dispatchEvent('click'); } };
+
 const DRIVE_STEPS = {
   'menu-open': async ({ page, scenario }) => {
     need(await page.locator(MENU.toggle).count() === 1, 'menu button missing on a screen that shows it');
@@ -365,6 +368,53 @@ const DRIVE_STEPS = {
       await sleep(MS.step);
       if ((await muscle.getAttribute('aria-pressed')) !== 'false') throw new Error('Space did not put the muscle out again');
     } };
+  },
+  // Today v6: week strip, missed card, first-time tip. Wait for React to attach the handler (hydration) before the first tap.
+  'today-week-tap': async ({ page }) => {
+    const strip = page.locator('[data-today-week-strip]').first();
+    await strip.waitFor({ state: 'attached', timeout: 15000 });
+    const hydrated = (loc) => loc.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 100); }; tick(); }));
+    const today = strip.locator('[data-today-week-state~="today"]').first();
+    const other = strip.locator('[data-today-week-state~="planned"]:not([data-today-week-state~="today"])').first();
+    need(await other.count() > 0, 'no other planned day in the week strip to tap');
+    await hydrated(other);
+    await tap(other);
+    await sleep(MS.settle);
+    need((await other.getAttribute('aria-pressed')) === 'true', 'tapping a week day did not select it');
+    need((await today.getAttribute('aria-pressed')) === 'false', 'today stayed selected after tapping another day');
+    return { shots: ['today-week-preview'], after: async () => { await tap(today); await sleep(MS.step); need((await today.getAttribute('aria-pressed')) === 'true', 'today did not come back'); } };
+  },
+  'today-skip-undo': async ({ page }) => {
+    const card = page.locator('[data-today-missed-card]').first();
+    await card.waitFor({ state: 'visible', timeout: 15000 });
+    const skip = card.locator('[data-testid="today-missed-skip"]');
+    await skip.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 100); }; tick(); }));
+    await tap(skip);
+    await sleep(MS.settle);
+    need(await page.locator('[data-today-missed-card]').count() === 0, 'the missed card stayed after Skip it');
+    const undo = page.getByRole('button', { name: 'Undo' }).first();
+    need(await undo.count() > 0, 'Skip it left no Undo');
+    return { shots: ['today-skipped'], after: async () => { await tap(undo); await sleep(MS.settle); need(await page.locator('[data-today-missed-card]').count() > 0, 'Undo did not bring the missed card back'); } };
+  },
+  'today-shift-undo': async ({ page }) => {
+    const card = page.locator('[data-today-missed-card]').first();
+    await card.waitFor({ state: 'visible', timeout: 15000 });
+    await tap(card.locator('[data-testid="today-missed-shift"]'));
+    await sleep(MS.settle);
+    const note = page.locator('[data-today-shift-note]').first();
+    need(await note.count() > 0, 'Shift my week showed no note with Undo');
+    need(await page.locator('[data-today-missed-card]').count() === 0, 'the missed card stayed after Shift my week');
+    return { shots: ['today-shifted'], after: async () => { await tap(note.locator('[data-testid="today-shift-undo"]')); await sleep(MS.settle); need(await page.locator('[data-today-missed-card]').count() > 0, 'Undo did not bring the missed card back'); } };
+  },
+  'today-tip-dismiss': async ({ page }) => {
+    const tip = page.locator('[data-today-first-time-tip]').first();
+    await tip.waitFor({ state: 'visible', timeout: 15000 });
+    const btn = tip.locator('[data-testid="today-tip-dismiss"]');
+    await btn.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 100); }; tick(); }));
+    await tap(btn);
+    await sleep(MS.settle);
+    need(await page.locator('[data-today-first-time-tip]').count() === 0, 'the tip stayed after dismiss');
+    return { shots: ['today-tip-dismissed'] };
   }
 };
 
