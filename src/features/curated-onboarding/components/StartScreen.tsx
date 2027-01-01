@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { BottomActionSingle } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton, BottomDockLink } from "@/components/layout/BottomDockButton";
-import { FlowFrame } from "./FlowFrame";
+import { cn } from "@/lib/cn";
+import { FLOW_FOCUS_RING, FlowFrame } from "./FlowFrame";
 
 export const START_STEPS = [
   { title: "Your goal and your week", detail: "About 2 minutes" },
@@ -65,7 +66,7 @@ export function StartScreen({ onStart, startHref, sampleHref = null, signedIn = 
         </ol>
         {sampleHref ? (
           <p className="mt-5 text-center">
-            <Link href={sampleHref} className="inline-flex min-h-[44px] items-center text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-secondary-rgb))] underline underline-offset-4">
+            <Link href={sampleHref} className={cn("inline-flex min-h-[44px] items-center text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-secondary-rgb))] underline underline-offset-4", FLOW_FOCUS_RING)}>
               Look around with sample data first
             </Link>
           </p>
@@ -74,7 +75,7 @@ export function StartScreen({ onStart, startHref, sampleHref = null, signedIn = 
           {signedIn
             ? "You’re signed in with your Fawxzzy account."
             : "Start signs you in with your Fawxzzy account on account.fawxzzy.com."}{" "}
-          <Link href="/install" className="underline underline-offset-2">
+          <Link href="/install" className={cn("underline underline-offset-2", FLOW_FOCUS_RING)}>
             Install the app
           </Link>
         </p>

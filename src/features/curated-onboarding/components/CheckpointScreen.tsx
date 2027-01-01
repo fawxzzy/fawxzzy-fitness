@@ -3,7 +3,8 @@
 import { BottomActionSplit } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton } from "@/components/layout/BottomDockButton";
 import type { FlowReviewRow } from "../flow.ts";
-import { FlowFrame } from "./FlowFrame";
+import { cn } from "@/lib/cn";
+import { FLOW_FOCUS_RING, FlowFrame } from "./FlowFrame";
 
 export type CheckpointScreenProps = {
   rows: readonly FlowReviewRow[];
@@ -49,7 +50,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
           </p>
         ) : null}
         <details className="mt-5 rounded-2xl bg-[rgb(var(--ds-s1-rgb))]" data-flow-review="true" open={!canBuild}>
-          <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between px-4 text-[length:var(--ds-type-body-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]">
+          <summary className={cn("flex min-h-[52px] cursor-pointer list-none items-center justify-between rounded-2xl px-4 text-[length:var(--ds-type-body-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]", FLOW_FOCUS_RING)}>
             Check your answers
             <span aria-hidden="true" className="text-[rgb(var(--ds-muted-rgb))]">{rows.length}</span>
           </summary>
@@ -60,7 +61,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
                   type="button"
                   onClick={() => onJump(row.id)}
                   data-flow-review-row={row.id}
-                  className="flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left active:bg-[rgb(var(--ds-s2-rgb))]"
+                  className={cn("flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left active:bg-[rgb(var(--ds-s2-rgb))]", FLOW_FOCUS_RING, "focus-visible:outline-offset-[-2px]")}
                 >
                   <span className="text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))]">{row.prompt}</span>
                   <span className="text-[length:var(--ds-type-body-size)] text-[rgb(var(--ds-ink-rgb))]">{row.answer}</span>
@@ -73,7 +74,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
           <button
             type="button"
             onClick={onStartOver}
-            className="min-h-[44px] px-3 text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))] underline underline-offset-4"
+            className={cn("min-h-[44px] px-3 text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))] underline underline-offset-4", FLOW_FOCUS_RING)}
           >
             Start over
           </button>

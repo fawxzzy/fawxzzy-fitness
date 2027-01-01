@@ -372,7 +372,7 @@ const DRIVE_STEPS = {
 const FLOW = { question: '[data-flow-screen="question"]', checkpoint: '[data-flow-screen="checkpoint"]', heading: '#flow-question-title', back: '[data-flow-back]' };
 const flowQuestionId = (page) => page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-flow-question') ?? null, FLOW.question);
 const flowWaitQuestion = (page, id) => page.waitForSelector(`[data-flow-question="${id}"]`, { state: 'attached', timeout: 8000 }).catch(() => { throw new Error(`the question "${id}" never appeared`); });
-const flowTap = async (locator) => { const b = await locator.boundingBox(); need(b, 'nothing to tap'); await locator.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+const flowTap = async (locator) => { await locator.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined); await locator.evaluate((el) => { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' }); }).catch(() => undefined); const b = await locator.boundingBox(); need(b, 'nothing to tap'); await locator.page().mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
 const flowButton = (page, name) => page.getByRole('button', { name, exact: true });
 
 DRIVE_STEPS['onboarding-core'] = async ({ page }) => {
@@ -431,7 +431,7 @@ DRIVE_STEPS['onboarding-swipe-back'] = async ({ page }) => {
   await flowWaitQuestion(page, 'exp');
   await flowTap(flowButton(page, 'Continue').or(page.locator('[role="radiogroup"] [role="radio"]').first()));
   await flowWaitQuestion(page, 'days');
-  const canTouch = await page.evaluate(() => typeof Touch === 'function' && typeof TouchEvent === 'function');
+  const canTouch = await page.evaluate(() => { try { new Touch({ identifier: 1, target: document.body, clientX: 0, clientY: 0 }); return typeof TouchEvent === 'function'; } catch { return false; } });
   if (!canTouch) return { shots: [], skip: 'this engine cannot build touch events; swipe-back not checked (the Back button was)' };
   await page.evaluate(() => {
     const el = document.querySelector('[data-flow-screen="question"]');
@@ -450,7 +450,8 @@ DRIVE_STEPS['onboarding-symptoms'] = async ({ page }) => {
   await page.waitForSelector('[data-flow-doctor-card]', { state: 'visible', timeout: 4000 });
   need(await flowButton(page, 'Continue').isDisabled(), 'Continue is enabled before the acknowledgment is ticked');
   await flowTap(page.locator('[data-flow-safety-ack]'));
-  need(await page.locator('[data-flow-safety-ack]').getAttribute('aria-checked') === 'true', 'the acknowledgment did not tick');
+  const ackState = await page.evaluate(() => { const el = document.querySelector('[data-flow-safety-ack]'); const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { checked: el.getAttribute('aria-checked'), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, covered: !(hit && el.contains(hit)), hit: hit ? `${hit.tagName}.${String(hit.className).slice(0, 40)}` : null }; });
+  need(ackState.checked === 'true', `the acknowledgment did not tick (${JSON.stringify(ackState)})`);
   need(await flowButton(page, 'Continue').isEnabled(), 'Continue stayed disabled after the acknowledgment');
   return { shots: ['symptom-doctor-card'] };
 };

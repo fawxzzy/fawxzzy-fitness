@@ -25,7 +25,7 @@ import {
   type FlowWrite,
 } from "../flow.ts";
 import { CuratedInfoCard } from "./CuratedOnboardingPrimitives";
-import { FlowFrame } from "./FlowFrame";
+import { FLOW_FOCUS_RING, FlowFrame } from "./FlowFrame";
 import { screenHeaderTokens } from "@/components/ui/app/headerTokens";
 
 /** A single choice advances this long after the tap, so the chosen state is seen first. */
@@ -74,6 +74,7 @@ function ChoiceRow({
       onClick={onPress}
       className={cn(
         "flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors duration-150",
+        FLOW_FOCUS_RING,
         "text-[length:var(--ds-type-body-size)] leading-snug text-[rgb(var(--ds-ink-rgb))]",
         selected
           ? "bg-[rgb(var(--ds-s3-rgb))] shadow-[inset_0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
@@ -214,6 +215,7 @@ function DaysTiles({ question, ctx, value, onPick }: { question: FlowQuestion; c
               onClick={() => onPick(option.value)}
               className={cn(
                 "grid aspect-square place-items-center rounded-2xl text-[28px] font-bold tabular-nums transition-colors duration-150",
+                FLOW_FOCUS_RING,
                 on
                   ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white shadow-[0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
                   : "bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-ink-rgb))] active:bg-[rgb(var(--ds-s2-rgb))]",
@@ -235,6 +237,7 @@ function DaysTiles({ question, ctx, value, onPick }: { question: FlowQuestion; c
               onClick={() => onPick(option.value)}
               className={cn(
                 "min-h-[44px] rounded-full px-4 text-[length:var(--ds-type-callout-size)]",
+                FLOW_FOCUS_RING,
                 on
                   ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
                   : "bg-[rgb(var(--ds-s2-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
@@ -272,6 +275,7 @@ function WeekPicker({ count, picked, onChange }: { count: number; picked: readon
               onClick={() => toggle(day)}
               className={cn(
                 "grid aspect-square min-h-[44px] place-items-center rounded-full text-[length:var(--ds-type-callout-size)] font-semibold transition-colors duration-150",
+                FLOW_FOCUS_RING,
                 on
                   ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
                   : "bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
@@ -288,7 +292,7 @@ function WeekPicker({ count, picked, onChange }: { count: number; picked: readon
       <button
         type="button"
         onClick={() => onChange(flowSpreadDays(count).map((index) => FLOW_WEEK_DAYS[index] as string))}
-        className="mt-2 min-h-[44px] rounded-full bg-[rgb(var(--ds-s2-rgb))] px-4 text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]"
+        className={cn("mt-2 min-h-[44px] rounded-full bg-[rgb(var(--ds-s2-rgb))] px-4 text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]", FLOW_FOCUS_RING)}
       >
         Spread them out for me
       </button>
@@ -449,7 +453,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
             aria-checked={acknowledged}
             data-flow-safety-ack="true"
             onClick={() => onWrite(applyFlowSafetyAcknowledgment(ctx, !acknowledged))}
-            className="mt-4 flex min-h-[56px] w-full items-start gap-3 rounded-2xl bg-[rgb(var(--ds-s1-rgb))] px-4 py-3 text-left"
+            className={cn("mt-4 flex min-h-[56px] w-full items-start gap-3 rounded-2xl bg-[rgb(var(--ds-s1-rgb))] px-4 py-3 text-left", FLOW_FOCUS_RING)}
           >
             <span
               aria-hidden="true"
