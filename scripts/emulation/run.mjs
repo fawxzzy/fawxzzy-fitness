@@ -143,6 +143,9 @@ const hasText =(page, needle) => page.waitForFunction((n) => (document.body?.inn
 const MENU = { toggle: '[data-app-menu-toggle]', panel: '[data-app-menu-panel]', row: '[data-app-menu-item]' };
 // waitForSelector whose timeout error names the selector (a bare Playwright timeout does not say which wait failed).
 const waitSel = async (page, selector, opts) => { try { return await page.waitForSelector(selector, opts); } catch (e) { throw new Error(`waitForSelector ${JSON.stringify(selector)} (${opts?.state ?? 'visible'}, ${opts?.timeout ?? 'default'} ms): ${String(e?.message ?? e).split(String.fromCharCode(10))[0]}`); } };
+// "Gone" for animated surfaces: removed from the DOM, or still mounted but closing (a Sheet keeps itself inert with data-sheet-state="closing" until the exit animation ends,
+// which WebKit on a slow CI runner can hold for seconds). Use this instead of a bare waitForSelector { state: 'detached' }, which fails on that hold (PR 9 rules sheet, PR 10 working-weight prompt).
+const waitGone = async (page, selector, timeout = 8000) => { try { await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !el || el.closest('[data-sheet-root]')?.getAttribute('data-sheet-state') === 'closing'; }, selector, { timeout: Math.max(timeout, 8000) }); } catch (e) { throw new Error(`waitGone ${JSON.stringify(selector)} (${Math.max(timeout, 8000)} ms): still open`); } };
 const menuOpen = (page) => page.waitForSelector(`${MENU.panel}[data-state="open"]`, { state: 'attached', timeout: 4000 });
 const menuClosed = (page) => page.waitForSelector(`${MENU.panel}[data-state="closed"]`, { state: 'attached', timeout: 4000 });
 const MENU_STAGGER_SETTLE_MS = 600; // 40 + 3 x 35 ms delay + 180 ms row animation, with margin
@@ -317,7 +320,7 @@ const DRIVE_STEPS = {
     need(m.h >= 44 && m.bottom <= m.vh + 1, `pill is ${m.h}px tall, bottom ${m.bottom}/${m.vh}`);
     need(m.text.includes('Workout running') && m.text.includes('Resume'), `pill text is "${m.text}"`);
     need(m.after === true, 'pill is not the in-flow sibling right after <main>');
-    return { shots: ['running-pill'], after: async () => { await page.evaluate(() => { localStorage.removeItem('today:active-session'); window.dispatchEvent(new Event('today:active-session-change')); }); await page.waitForSelector('[data-app-running-pill]', { state: 'detached', timeout: 4000 }); } };
+    return { shots: ['running-pill'], after: async () => { await page.evaluate(() => { localStorage.removeItem('today:active-session'); window.dispatchEvent(new Event('today:active-session-change')); }); await waitGone(page, '[data-app-running-pill]', 4000); } };
   },
   'running-pill-hidden': async ({ page }) => {
     await page.evaluate(() => { localStorage.setItem('today:active-session', JSON.stringify({ sessionId: 'emulation-session', updatedAt: Date.now() })); window.dispatchEvent(new Event('today:active-session-change')); });
@@ -429,7 +432,7 @@ const DRIVE_STEPS = {
     const btn = page.getByRole('button', { name: 'Change my answers' });
     need(await btn.count() === 1, 'Change my answers button missing');
     await btn.click({ timeout: 4000 }).catch(() => btn.dispatchEvent('click'));
-    need(await page.waitForSelector('[data-plan-reveal]', { state: 'detached', timeout: 6000 }).then(() => true, () => false), 'Change my answers did not leave the plan');
+    need(await waitGone(page, '[data-plan-reveal]', 6000).then(() => true, () => false), 'Change my answers did not leave the plan');
     await sleep(MS.settle);
     return { shots: ['change-my-answers'] };
   },
@@ -505,7 +508,7 @@ const DRIVE_STEPS = {
     need(rows.includes('new-working-weight'), 'More sheet has no New working weight row (PR 9): ' + rows.join(','));
     await shoot('workout-more-sheet');
     await page.keyboard.press('Escape');
-    await page.waitForSelector(sheet, { state: 'detached', timeout: 4000 }).catch(() => undefined);
+    await waitGone(page, sheet, 4000).catch(() => undefined);
     // Swipe left on the open exercise: the next exercise opens with a slide.
     let swipe = 'skipped: no real touch input on this engine';
     if (preset.touch && preset.engine === 'chromium') {
@@ -584,7 +587,7 @@ const DRIVE_STEPS = {
     need(await page.locator(prompt + ' [data-testid="working-weight-just-today"]').count() === 1, 'the prompt has no Just for today');
     await shoot('working-weight-prompt');
     await press(page.locator(prompt + ' [data-testid="working-weight-just-today"]'));
-    await waitSel(page, prompt, { state: 'detached', timeout: 15000 }); // WebKit on a slow CI runner holds the closing prompt for seconds (PR 353 CI, iphone-15-webkit)
+    await waitGone(page, prompt, 4000);
     await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
     return { shots: [] };
   },
