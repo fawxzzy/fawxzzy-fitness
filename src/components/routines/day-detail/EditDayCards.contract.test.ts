@@ -43,5 +43,6 @@ test("exercise card side column: thumbnail top-right, 44px controls bottom-right
   assert.doesNotMatch(card, /StatBlock|targetLabel|progressionLabel/);
   assert.match(card, /stickyHeader && interaction\.kind === "toggle" && interaction\.expanded/);
   assert.match(card, /allowOverflow=/);
-  assert.match(card, /size=\{EXERCISE_ROW_THUMB_SIZE\}/);
+  assert.match(card, /EXERCISE_ROW_THUMB_SIZE = 56/);
+  assert.match(card, /size=\{thumbSize\}/);
 });

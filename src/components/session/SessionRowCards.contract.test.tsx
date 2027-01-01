@@ -214,14 +214,15 @@ test("More menu: the shared Menu with Skip/Hide and Remove; Remove asks first an
   assert.match(rows, /<ConfirmDestructiveModal[\s\S]*title=\{`Remove \$\{exerciseName\}\?`\}[\s\S]*cancelLabel="Keep"/);
 
   const focus = readSource("../SessionExerciseFocus.tsx");
-  assert.equal((focus.match(/onRemove=\{canOfferRemove \? \(\) => handleRemoveExercise\(exercise\.id\) : undefined\}/g) ?? []).length, 2, "card bar and expanded logger");
+  assert.equal((focus.match(/onRemove=\{canOfferRemove \? \(\) => \{ void handleRemoveExercise\(exercise\.id\); \} : undefined\}/g) ?? []).length, 2, "card bar and the open exercise's More sheet");
   assert.match(focus, /const canOfferRemove = setCount === 0 && isOnline && !loggerSavingIds\.includes\(exercise\.id\);/, "online, no sets, no save in flight");
   assert.match(focus, /onLogRequestPendingChange=\{\(pending\) => \{\s*handleLoggerSavingChange\(exercise\.id, pending\);/);
   assert.match(focus, /guard\.savingIds\.includes\(exerciseId\) \|\| guardRow\?\.isQuickLogPending/, "the confirm re-checks a save in flight");
   assert.match(focus, /toast\.error\(REMOVE_EXERCISE_HAS_SETS_ERROR\)/, "the confirm re-checks the latest set count");
   assert.match(focus, /Removing an exercise needs a connection\./);
   assert.match(readSource("./SetLoggerCard.tsx"), /onLogRequestPendingChangeRef\.current\?\.\(isLogRequestPending\)/);
-  assert.match(focus, /loggerLeadingAction=\{\(\s*<SessionCardMoreMenu/, "the expanded logger has the same More menu");
+  assert.doesNotMatch(focus, /loggerLeadingAction=/, "v6: the open exercise's More lives in the progress header sheet, not in the logger strip");
+  assert.match(focus, /<ExerciseMoreSheet[\s\S]*onRemove=\{canOfferRemove/, "the sheet carries Remove with the same guard");
 });
 
 test("Skip / Hide / Unskip hands focus to the swapped card (restore action or More), never drops it to the page", () => {
@@ -336,7 +337,7 @@ test("feedback prompt: 44px effort and signal buttons, 11px text, named groups, 
   assert.doesNotMatch(source, /h-6 w-6|h-7 |text-\[(9|10)px\]|overflow-x-auto/);
 });
 
-test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set primary, trash + confirm, no red inline error", () => {
+test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set primary, trash + Undo, no red inline error", () => {
   const timers = readSource("./SetLoggerCard.tsx");
 
   assert.doesNotMatch(timers, /<GlowSwitch/, "sliding switches clipped at the card edge; chips replace them");
@@ -344,8 +345,11 @@ test("set logger (Zac 2026-11-23, wave 2 2026-11-26): two chips, one Log set pri
   assert.doesNotMatch(timers, /exerciseTimerVisible|onExerciseTimerVisibilityChange|ariaLabel="Exercise timer"/, "no Timer chip in the logger");
   assert.match(timers, /<LoggerPrimaryLogButton/);
   assert.match(timers, /\swrapHorizontalFields\s/, "the logger opts into the wrapping field grid");
-  assert.match(timers, /onPress=\{\(\) => setConfirmDeleteSet\(\{ set, index \}\)\}/, "Delete asks first");
-  assert.match(timers, /<ConfirmDestructiveModal[\s\S]*confirmActionLabel="Delete"[\s\S]*cancelLabel="Keep"/);
+  // v6 PR 8 (handoff 3.5): delete no longer asks first; the row hides and a notice offers Undo until the delete is sent.
+  assert.match(timers, /onDelete=\{handleDeleteWithUndo\}/, "the set list deletes through the Undo path");
+  assert.match(timers, /label: "Undo"/, "the delete notice carries Undo");
+  assert.doesNotMatch(timers, /ConfirmDestructiveModal|setConfirmDeleteSet/, "no confirm dialog on delete set any more");
+  assert.match(readSource("./WorkoutSetList.tsx"), /<LoggedSetDeleteButton/, "the 44px trash stays on each done row");
   assert.doesNotMatch(timers, /routineEditorAutosaveErrorText/, "no red error line under the logger");
   assert.match(timers, /data-logger-invalid=\{error \? "true" : undefined\}/, "neutral outline marker while a value is invalid");
   assert.doesNotMatch(timers, /error \? "border-\[rgb\(var\(--danger/);

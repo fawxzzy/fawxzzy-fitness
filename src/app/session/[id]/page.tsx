@@ -42,6 +42,10 @@ import {
 } from "./actions";
 import { getSessionPageDataForUser } from "./queries";
 import { isSafeAppPath } from "@/lib/navigation-return";
+import { isSetFeelPersistenceEnabled } from "@/lib/session-set-feel-flag";
+import { getSavedSetFeelForSession } from "@/lib/session-set-feel-queries";
+import { supabaseServer } from "@/lib/supabase/server";
+import { updateSetFeelAction } from "./actions-set-feel";
 
 function buildSessionExerciseTarget(exercise: {
   measurement_type?: "reps" | "time" | "distance" | "time_distance" | "none" | null;
@@ -596,6 +600,12 @@ export default async function SessionPage(props: PageProps) {
     );
   }
 
+  // Per-set feel is saved only while the flag is on; off, none of this runs and the new columns are never named.
+  const setFeelPersistence = isSetFeelPersistenceEnabled();
+  const savedSetFeel = setFeelPersistence
+    ? await getSavedSetFeelForSession(await supabaseServer(), { userId: sessionRow.user_id, sessionExerciseIds: sessionExerciseItems.map((item) => item.id) })
+    : null;
+
   return (
     <AppShell topNavMode="none" ambientPreset="today">
         <LoadingDiagnosticsClientBridge entries={diagnostics.snapshot()} />
@@ -628,6 +638,9 @@ export default async function SessionPage(props: PageProps) {
           updateSessionExerciseCopilotFeedbackAction={updateSessionExerciseCopilotFeedbackAction}
           updateSessionExerciseProgressionAction={updateSessionExerciseProgressionAction}
           updateSessionExerciseTimerAction={updateSessionExerciseTimerAction}
+          updateSetFeelAction={setFeelPersistence ? updateSetFeelAction : undefined}
+          initialSetFeels={savedSetFeel?.feels}
+          initialSetFlags={savedSetFeel?.flags}
         />
         <SessionOfflineBridge snapshot={sessionSnapshot} />
     </AppShell>

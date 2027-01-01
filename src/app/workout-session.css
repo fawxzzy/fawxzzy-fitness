@@ -1,0 +1,53 @@
+/* Workout screen motion (v6 PR 8). Durations use the --ds-dur tokens, which drop to 0ms under prefers-reduced-motion, and
+   the looping ring is switched off outright there. */
+@keyframes ds-set-ring-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--ds-accent-text-rgb) / 0.35); }
+  50% { box-shadow: 0 0 0 5px rgb(var(--ds-accent-text-rgb) / 0); }
+}
+
+@keyframes ds-set-pop {
+  0% { transform: scale(0.94); background-color: rgb(var(--ds-accent-text-rgb) / 0.28); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes ds-dock-flash {
+  0% { filter: brightness(1.55); }
+  100% { filter: brightness(1); }
+}
+
+@keyframes ds-slide-in-from-right {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ds-slide-in-from-left {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+[data-set-row-kind="current"] [data-set-ring="true"] {
+  animation: ds-set-ring-breathe 2200ms var(--ds-ease-in-out) infinite;
+}
+
+[data-set-just-logged="true"] {
+  animation: ds-set-pop var(--ds-dur-3) var(--ds-ease-spring) 1;
+}
+
+[data-dock-flash="true"] {
+  animation: ds-dock-flash var(--ds-dur-3) var(--ds-ease-out) 1;
+}
+
+[data-exercise-slide="next"] {
+  animation: ds-slide-in-from-right var(--ds-dur-2) var(--ds-ease-out) 1;
+}
+
+[data-exercise-slide="previous"] {
+  animation: ds-slide-in-from-left var(--ds-dur-2) var(--ds-ease-out) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-set-row-kind="current"] [data-set-ring="true"] {
+    animation: none;
+  }
+}
