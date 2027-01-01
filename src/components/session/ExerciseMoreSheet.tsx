@@ -14,7 +14,7 @@ const dangerRowClassName = "!text-[rgb(var(--danger-rgb))]";
 /**
  * The workout "More" sheet for the open exercise (v6 PR 8, handoff 3.5): About this exercise, New working weight,
  * Swap exercise, Skip for today (its success toast carries Undo), Add another exercise. The timer toggle and Remove moved
- * here from the old per-card More menu. Remove and Swap ask first. The parent supplies every handler; a missing handler
+ * here from the old per-card More menu. Swap asks first; Remove does not (an Undo pill follows it, v6 PR 11). The parent supplies every handler; a missing handler
  * hides its row (see exerciseMoreRows.ts).
  *
  * PR 9 EXTENSION POINT: `onNewWorkingWeight` is the entry for the progression prompt. PR 8 never passes it, so the row
@@ -57,7 +57,7 @@ export function ExerciseMoreSheet({
   onSkip: () => Promise<void> | void;
   onRemove?: () => Promise<void> | void;
 }) {
-  const [confirm, setConfirm] = useState<"remove" | "swap" | null>(null);
+  const [confirm, setConfirm] = useState<"swap" | null>(null);
   const rows = buildExerciseMoreRows({
     hasAbout: Boolean(onAbout),
     hasNewWorkingWeight: Boolean(onNewWorkingWeight),
@@ -88,7 +88,9 @@ export function ExerciseMoreSheet({
         setConfirm("swap");
         return;
       case "remove":
-        setConfirm("remove");
+        // v6 PR 11: no confirm; the Undo pill (SessionExerciseFocus) is the safety net.
+        onClose();
+        void onRemove?.();
         return;
       case "timer":
         onClose();
@@ -143,22 +145,16 @@ export function ExerciseMoreSheet({
       <ConfirmDestructiveModal
         open={open && confirm !== null}
         titleVariant="raw"
-        title={confirm === "swap" ? `Swap ${exerciseName}?` : `Remove ${exerciseName}?`}
-        consequenceText={
-          confirm === "swap"
-            ? "It leaves this workout and you pick another one to take its place."
-            : "It leaves this workout. You can add it back with Add."
-        }
-        confirmLabel={confirm === "swap" ? "Swap" : "Remove"}
-        confirmActionLabel={confirm === "swap" ? "Swap" : "Remove"}
+        title={`Swap ${exerciseName}?`}
+        consequenceText="It leaves this workout and you pick another one to take its place."
+        confirmLabel="Swap"
+        confirmActionLabel="Swap"
         cancelLabel="Keep"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
-          const kind = confirm;
           setConfirm(null);
           onClose();
-          if (kind === "swap") void onSwap?.();
-          if (kind === "remove") void onRemove?.();
+          void onSwap?.();
         }}
       />
     </>

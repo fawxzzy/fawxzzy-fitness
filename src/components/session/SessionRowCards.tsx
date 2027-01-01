@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Menu } from "@/components/ui/Menu";
-import { ConfirmDestructiveModal } from "@/components/ui/ConfirmDestructiveModal";
 import {
   CardChip,
   CardChips,
@@ -380,8 +379,8 @@ function MoreIcon() {
 /**
  * The card's More control: the shared Menu (components/ui/Menu.tsx, FOUNDATION "Menu"), a 44px trigger that opens a
  * small popover with (optionally) Show / Hide timer, Skip/Hide and (optionally) Remove. Used by the
- * collapsed bar and by the expanded logger, so every card action lives in the card's own bar. Remove always asks first
- * (ConfirmDestructiveModal); nothing here shows a success notice. Handlers are the session screen's own.
+ * collapsed bar and by the expanded logger, so every card action lives in the card's own bar. Remove does not ask
+ * (v6 PR 11: the screen shows an Undo pill instead); nothing here shows a success notice. Handlers are the session screen's own.
  * Wave 2 (2026-11-26): the exercise timer toggle moved here from the open logger's chip row.
  */
 export function SessionCardMoreMenu({
@@ -412,7 +411,6 @@ export function SessionCardMoreMenu({
   /** Shows or hides this card's exercise timer. Omitted: the menu has no timer row. */
   onToggleTimer?: () => Promise<void> | void;
 }) {
-  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const skipMenuLabel = isSkipPending ? "Saving..." : getSessionSkipMenuLabel(skipLabel);
 
   return (
@@ -454,8 +452,9 @@ export function SessionCardMoreMenu({
                 tone: "danger" as const,
                 disabled: removeInactive,
                 onSelect: () => {
+                  // v6 PR 11: no confirm; the Undo pill (SessionExerciseFocus) is the safety net.
                   if (!removeInactive) {
-                    setConfirmRemoveOpen(true);
+                    void onRemove();
                   }
                 },
               }]
@@ -463,22 +462,6 @@ export function SessionCardMoreMenu({
           ]}
         />
       </span>
-      {onRemove ? (
-        <ConfirmDestructiveModal
-          open={confirmRemoveOpen}
-          titleVariant="raw"
-          title={`Remove ${exerciseName}?`}
-          consequenceText="It leaves this workout. You can add it back with Add."
-          confirmLabel="Remove"
-          confirmActionLabel="Remove"
-          cancelLabel="Keep"
-          onCancel={() => setConfirmRemoveOpen(false)}
-          onConfirm={() => {
-            setConfirmRemoveOpen(false);
-            void onRemove();
-          }}
-        />
-      ) : null}
     </>
   );
 }
