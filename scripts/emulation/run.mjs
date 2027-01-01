@@ -138,10 +138,187 @@ const describeShifts = (shifts) => (shifts.length === 0 ? '' : ` [${shifts.slice
 
 const hasText =(page, needle) => page.waitForFunction((n) => (document.body?.innerText ?? '').toLowerCase().includes(n.toLowerCase()), needle, { timeout: 8000 }).then(() => true, () => false);
 
+/** Header drop-down menu (DESIGN-CONTRACT 15.6): hooks and the numbers the spec pins. All measured in the page, never assumed. */
+const MENU = { toggle: '[data-app-menu-toggle]', panel: '[data-app-menu-panel]', row: '[data-app-menu-item]' };
+const menuOpen = (page) => page.waitForSelector(`${MENU.panel}[data-state="open"]`, { state: 'attached', timeout: 4000 });
+const menuClosed = (page) => page.waitForSelector(`${MENU.panel}[data-state="closed"]`, { state: 'attached', timeout: 4000 });
+const MENU_STAGGER_SETTLE_MS = 600; // 40 + 3 x 35 ms delay + 180 ms row animation, with margin
+/** Waits out the open animation: the nominal 600 ms, then until the panel and its rows run no animation or transition (slow engines such as headless WebKit start the 180 ms slide late; asserted values come from computed style, never from this wait). */
+const menuSettled = async (page) => {
+  await sleep(MENU_STAGGER_SETTLE_MS);
+  await page.waitForFunction((sel) => { const p = document.querySelector(sel); return !!p && p.getAnimations({ subtree: true }).every((a) => a.playState !== 'running'); }, MENU.panel, { timeout: 5000 });
+  // WebKit on slow CI can still be sliding when getAnimations() reports idle: wait until the panel top holds still for 3 frames.
+  await page.waitForFunction((sel) => {
+    const p = document.querySelector(sel); if (!p) return false;
+    const w = window; const top = p.getBoundingClientRect().top;
+    if (w.__menuLastTop === top) w.__menuStable = (w.__menuStable || 0) + 1; else { w.__menuLastTop = top; w.__menuStable = 0; }
+    return w.__menuStable >= 3;
+  }, MENU.panel, { timeout: 5000, polling: 'raf' });
+  await page.evaluate(() => { delete window.__menuLastTop; delete window.__menuStable; });
+};
+const need = (ok, what) => { if (!ok) throw new Error(what); };
+/** Which element has focus: 'toggle', 'row:<index>' or the tag name. */
+const focusInfo = (page) => page.evaluate(({ toggle, row }) => {
+  const a = document.activeElement; if (!a) return 'none';
+  if (a.matches(toggle)) return 'toggle';
+  const rows = [...document.querySelectorAll(row)]; const i = rows.indexOf(a);
+  return i >= 0 ? `row:${i}` : a.tagName.toLowerCase();
+}, MENU);
+
+/** A real pointer tap at the button centre. Playwright's locator.click waits for a "stable" element, which never settles in WebKit on these pages (34 running ambient animations); a pointer tap is what a finger does anyway. */
+const tapToggle = async (page) => {
+  const b = await page.locator(MENU.toggle).boundingBox();
+  need(b, 'menu button has no box');
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+};
+
 /** Extra drive steps. Each returns { shots: [label...], skip?: reason }. */
 const pressFlip = async (panel) => { const button = panel.locator('button').first(); try { await button.click({ timeout: 4000 }); } catch { await button.dispatchEvent('click'); } };
 
 const DRIVE_STEPS = {
+  'menu-open': async ({ page, scenario }) => {
+    need(await page.locator(MENU.toggle).count() === 1, 'menu button missing on a screen that shows it');
+    const tb = await page.locator(MENU.toggle).boundingBox();
+    need(tb && Math.round(tb.width) === 44 && Math.round(tb.height) === 44, `menu button is ${tb?.width}x${tb?.height}, expected 44x44`);
+    await tapToggle(page);
+    await menuOpen(page);
+    await menuSettled(page);
+    const m = await page.evaluate(({ toggle, panel, row }) => {
+      const t = document.querySelector(toggle).getBoundingClientRect(); const p = document.querySelector(panel); const pr = p.getBoundingClientRect();
+      const rows = [...document.querySelectorAll(row)]; const cs = getComputedStyle(p);
+      const current = rows.filter((r) => r.getAttribute('aria-current') === 'page');
+      return {
+        width: pr.width, gap: pr.top - t.bottom, rightEdge: Math.abs(pr.right - t.right), radius: cs.borderTopLeftRadius, bg: cs.backgroundColor, borderWidth: cs.borderTopWidth,
+        openTransition: cs.transitionDuration, expanded: document.querySelector(toggle).getAttribute('aria-expanded'), toggleLabel: document.querySelector(toggle).getAttribute('aria-label'),
+        rows: rows.map((r) => ({ h: r.getBoundingClientRect().height, icon: r.querySelector('svg')?.getBoundingClientRect().width ?? 0, font: getComputedStyle(r.querySelector('span')).fontSize, delay: getComputedStyle(r).animationDelay, text: r.textContent.trim() })),
+        current: current.map((r) => r.textContent.trim()), focused: document.activeElement?.getAttribute('aria-current') === 'page' ? document.activeElement.textContent.trim() : 'not-current-row'
+      };
+    }, MENU);
+    need(Math.abs(m.width - 176) <= 1, `panel is ${m.width}px wide, expected 176`);
+    need(Math.abs(m.gap - 4) <= 1, `panel sits ${m.gap}px under the button, expected 4`);
+    need(m.rightEdge <= 1, `panel is not right-aligned to the button (off by ${m.rightEdge}px)`);
+    need(m.radius === '10px' && m.bg === 'rgb(9, 13, 18)' && m.borderWidth === '1px', `panel radius/background/keyline are ${m.radius} ${m.bg} ${m.borderWidth}`);
+    need(m.expanded === 'true' && m.toggleLabel === 'Close menu', 'button does not turn into the close state');
+    need(m.rows.length === 4, `${m.rows.length} rows, expected 4`);
+    need(m.rows.every((r) => Math.abs(r.h - 44) <= 1 && Math.abs(r.icon - 20) <= 1 && r.font === '15px'), `rows are not 44px / 20px icon / 15px label: ${JSON.stringify(m.rows.map((r) => [r.h, r.icon, r.font]))}`);
+    need(m.rows.every((r, i) => Math.abs(parseFloat(r.delay) * 1000 - (40 + i * 35)) <= 1), `stagger is not 40 + i x 35 ms: ${m.rows.map((r) => r.delay).join(', ')}`);
+    need(/(^|, )0\.18s/.test(m.openTransition), `open transition is ${m.openTransition}, expected 0.18s`);
+    need(m.current.length === 1 && (!scenario.currentRow || m.current[0] === scenario.currentRow), `current row is [${m.current}], expected ${scenario.currentRow ?? 'exactly one'}`);
+    need(m.focused === m.current[0], `focus is on ${m.focused}, expected the current row`);
+    return { shots: ['menu-open'], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); } };
+  },
+  'menu-keyboard': async ({ page }) => {
+    // Keyboard only: no pointer touches the menu in this step.
+    await page.locator(MENU.toggle).focus();
+    await page.keyboard.press('Enter');
+    await menuOpen(page); await menuSettled(page);
+    const start = await page.evaluate((row) => [...document.querySelectorAll(row)].findIndex((r) => r === document.activeElement), MENU.row);
+    need(start >= 0 && await page.evaluate((row) => document.activeElement?.getAttribute('aria-current') === 'page', MENU.row), 'focus did not land on the current row at open');
+    const expect = async (key, want) => { await page.keyboard.press(key); need(await focusInfo(page) === want, `${key}: focus is ${await focusInfo(page)}, expected ${want}`); };
+    await expect('ArrowDown', `row:${(start + 1) % 4}`);
+    await expect('ArrowUp', `row:${start}`);
+    await expect('Home', 'row:0');
+    await expect('End', 'row:3');
+    await expect('Tab', 'toggle');          // Tab cycles: past the last row it wraps to the button...
+    await expect('Shift+Tab', 'row:3');     // ...and back from the button to the last row
+    await expect('Home', 'row:0');
+    // Polled: a slow engine (CI WebKit) applies :focus-visible a frame or two after the key press.
+    need(await page.waitForFunction(() => getComputedStyle(document.activeElement).outlineStyle !== 'none', null, { timeout: 3000 }).then(() => true, () => false), 'focused row has no visible focus ring');
+    return { shots: ['menu-keyboard-focus'], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); need(await page.evaluate((s) => document.querySelector(s).getAttribute('aria-expanded') === 'false', MENU.toggle), 'button still reads expanded after Escape'); const closeT = await page.evaluate((s) => getComputedStyle(document.querySelector(s)).transitionDuration, MENU.panel); need(/(^|, )0\.14s/.test(closeT), `close transition is ${closeT}, expected 0.14s`); } };
+  },
+  'menu-tab-entry': async ({ page }) => {
+    // Keyboard only, the seam the first review found: forward Tab from the button must go INTO the panel (row 0), and Shift+Tab from row 0 must come back to the button; neither may land on the page behind (the panel sits at the end of <body>).
+    await page.locator(MENU.toggle).focus();
+    await page.keyboard.press('Enter');
+    await menuOpen(page); await menuSettled(page);
+    const expect = async (key, want) => { await page.keyboard.press(key); const got = await focusInfo(page); need(got === want, `${key}: focus is ${got}, expected ${want}`); };
+    await page.keyboard.press('Home');
+    await expect('Shift+Tab', 'toggle');   // row 0 back to the button...
+    await expect('Tab', 'row:0');          // ...and forward from the button into the panel
+    // WebKit (Safari default) does not Tab onto links, so between rows its native Tab cannot move; ArrowDown is the row move there. The two seams (button <-> row 0) and the wrap are the menu's own handlers and run on every engine.
+    const native = page.context().browser()?.browserType().name() !== 'webkit';
+    const between = native ? 'Tab' : 'ArrowDown';
+    await expect(between, 'row:1');
+    await expect(between, 'row:2');
+    await expect(between, 'row:3');
+    await expect('Tab', 'toggle');         // the ring closes on the button
+    await expect('Tab', 'row:0');          // a full lap never touched the page content
+    await expect('Shift+Tab', 'toggle');
+    await expect('Shift+Tab', 'row:3');
+    await page.keyboard.press('Home');
+    return { shots: [], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); need(await focusInfo(page) === 'toggle', 'Escape did not return focus to the button'); } };
+  },
+  'detail-header': async ({ page }) => {
+    // A detail screen with a long title and a trailing chip: Back 44 + one-line title with ellipsis + ONE chip + the 44px menu button, all inside the viewport and not overlapping.
+    const m = await page.evaluate(() => {
+      const header = document.querySelector('[data-screen-header="detail"]'); if (!header) return null;
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+      const back = header.querySelector('a[aria-label^="Back"], button[aria-label^="Back"]');
+      const h1 = header.querySelector('h1'); const chip = header.querySelector('[data-screen-header-trailing]'); const menu = header.querySelector('[data-app-menu-toggle]');
+      const cs = getComputedStyle(h1);
+      return { back: box(back), title: box(h1), chip: box(chip), menu: box(menu), trailing: header.querySelectorAll('[data-screen-header-trailing]').length, titleText: h1.textContent.trim(), clipped: h1.scrollWidth > h1.clientWidth + 1, ellipsis: cs.textOverflow, nowrap: cs.whiteSpace, lines: Math.round(h1.getBoundingClientRect().height / parseFloat(cs.lineHeight)), fontSize: cs.fontSize, fontWeight: cs.fontWeight, vw: window.innerWidth };
+    });
+    need(m, 'no detail header on this screen');
+    need(m.back && Math.round(m.back.w) === 44 && Math.round(m.back.h) === 44, `Back is ${m.back?.w}x${m.back?.h}, expected 44x44`);
+    need(m.menu && Math.round(m.menu.w) === 44 && Math.round(m.menu.h) === 44, `menu button is ${m.menu?.w}x${m.menu?.h}, expected 44x44`);
+    need(m.trailing === 1 && m.chip, `${m.trailing} trailing items, expected exactly one chip`);
+    need(m.title.h <= 29 && m.lines === 1 && m.nowrap === 'nowrap' && m.ellipsis === 'ellipsis', `title is not one ellipsised line (height ${m.title.h}, ${m.nowrap}, ${m.ellipsis})`);
+    need(m.clipped, `the long title "${m.titleText}" was not clipped, so the ellipsis path was not exercised`);
+    need(m.fontSize === '22px' && Number(m.fontWeight) === 600, `title is ${m.fontSize}/${m.fontWeight}, expected 22px/600`);
+    need(m.back.r <= m.title.x + 1 && m.title.r <= m.chip.x + 1 && m.chip.r <= m.menu.x + 1, `header items overlap: back ${m.back.r}, title ${m.title.x}-${m.title.r}, chip ${m.chip.x}-${m.chip.r}, menu ${m.menu.x}`);
+    need(m.menu.r <= m.vw + 0.5 && m.back.x >= -0.5, 'header items leave the viewport');
+    return { shots: ['detail-header'] };
+  },
+  'menu-outside-tap': async ({ page, preset }) => {
+    // An outside tap closes the menu and is swallowed: the click never reaches what was underneath (here a body listener).
+    await page.evaluate(() => { window.__underClicks = 0; document.body.addEventListener('click', () => { window.__underClicks += 1; }); });
+    await tapToggle(page);
+    await menuOpen(page); await menuSettled(page);
+    await page.evaluate(() => { window.__underClicks = 0; }); // the toggle click itself bubbled to body: count only the outside tap
+    await page.mouse.click(3, Math.round(preset.height / 2));
+    await menuClosed(page); await sleep(150);
+    need(await page.evaluate(() => window.__underClicks) === 0, 'the outside tap also reached the screen underneath');
+    await page.mouse.click(3, Math.round(preset.height / 2)); await sleep(100);
+    need(await page.evaluate(() => window.__underClicks) >= 1, 'taps stay swallowed after the menu closed');
+    return { shots: [] };
+  },
+  'menu-reduced-motion': async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await tapToggle(page);
+    await menuOpen(page); await sleep(150);
+    const m = await page.evaluate(({ panel, row }) => ({ rise: getComputedStyle(document.querySelector(panel)).getPropertyValue('--fx-menu-rise').trim(), transition: getComputedStyle(document.querySelector(panel)).transitionDuration, rows: [...document.querySelectorAll(row)].map((r) => getComputedStyle(r).animationName), opacity: [...document.querySelectorAll(row)].map((r) => getComputedStyle(r).opacity) }), MENU);
+    need(m.rise === '0px', `slide is ${m.rise} under reduced motion, expected 0px`);
+    need(m.rows.every((n) => n === 'none') && m.opacity.every((o) => o === '1'), `row stagger still runs under reduced motion (${m.rows}; opacity ${m.opacity})`);
+    need(/^0s(, 0s)*$/.test(m.transition), `panel still transitions under reduced motion (${m.transition})`);
+    return { shots: ['menu-reduced-motion'], after: async () => { await page.keyboard.press('Escape'); await menuClosed(page); await page.emulateMedia({ reducedMotion: 'no-preference' }); } };
+  },
+  'workout-header': async ({ page, preset }) => {
+    need(await page.locator(MENU.toggle).count() === 0, 'the live workout shows a menu button');
+    need(await page.evaluate(() => [...document.querySelectorAll('h1')].some((h) => h.textContent.trim().startsWith('Workout'))), 'live workout title is not "Workout"');
+    const pause = page.getByRole('button', { name: /Pause workout/i });
+    need(await pause.count() === 1, 'live workout has no Pause pill');
+    const b = await pause.boundingBox();
+    // Top right of the app column (on iPad and desktop the shell is a centred column, not the whole viewport).
+    const col = await pause.evaluate((el) => { const h = el.closest('header') ?? el.parentElement; const r = h.getBoundingClientRect(); return { right: r.right, top: r.top }; });
+    need(b && b.height >= 44 && b.x + b.width > col.right - 40 && b.y < col.top + 96, `Pause pill is not top right of the app column (pill ${JSON.stringify(b)}, column right ${col.right}, top ${col.top})`);
+    return { shots: [] };
+  },
+  'running-pill': async ({ page }) => {
+    await page.evaluate(() => { localStorage.setItem('today:active-session', JSON.stringify({ sessionId: 'emulation-session', updatedAt: Date.now() })); window.dispatchEvent(new Event('today:active-session-change')); });
+    await page.waitForSelector('[data-app-running-pill]', { state: 'visible', timeout: 4000 });
+    await sleep(MS.step);
+    const m = await page.evaluate(() => { const b = document.querySelector('[data-app-running-pill] button').getBoundingClientRect(); return { h: b.height, bottom: b.bottom, vh: window.innerHeight, text: document.querySelector('[data-app-running-pill]').textContent.trim(), after: document.querySelector('#app-main').nextElementSibling?.hasAttribute('data-app-running-pill') }; });
+    need(m.h >= 44 && m.bottom <= m.vh + 1, `pill is ${m.h}px tall, bottom ${m.bottom}/${m.vh}`);
+    need(m.text.includes('Workout running') && m.text.includes('Resume'), `pill text is "${m.text}"`);
+    need(m.after === true, 'pill is not the in-flow sibling right after <main>');
+    return { shots: ['running-pill'], after: async () => { await page.evaluate(() => { localStorage.removeItem('today:active-session'); window.dispatchEvent(new Event('today:active-session-change')); }); await page.waitForSelector('[data-app-running-pill]', { state: 'detached', timeout: 4000 }); } };
+  },
+  'running-pill-hidden': async ({ page }) => {
+    await page.evaluate(() => { localStorage.setItem('today:active-session', JSON.stringify({ sessionId: 'emulation-session', updatedAt: Date.now() })); window.dispatchEvent(new Event('today:active-session-change')); });
+    await sleep(MS.step);
+    need(await page.locator('[data-app-running-pill]').count() === 0, 'the running pill shows on Today, which has its own Resume workout button');
+    return { shots: [], after: async () => { await page.evaluate(() => { localStorage.removeItem('today:active-session'); window.dispatchEvent(new Event('today:active-session-change')); }); } };
+  },
   'keyboard-open': async ({ page, preset }) => {
     if (!preset.touch || preset.keyboard === 0) return { shots: [], skip: `no soft keyboard on ${preset.id}` };
     const field = page.locator('input:not([type="hidden"]):not([disabled]):not([type="checkbox"]):not([type="radio"])').first();
@@ -266,7 +443,7 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
       const step = DRIVE_STEPS[stepId];
       if (!step) { result.problems.push(`unknown drive step ${stepId}`); continue; }
       let out;
-      try { out = await step({ page, preset }); } catch (e) { result.problems.push(`step ${stepId} failed: ${String(e.message).split('\n')[0]}`); break; }
+      try { out = await step({ page, preset, scenario }); } catch (e) { result.problems.push(`step ${stepId} failed: ${String(e.message).split('\n')[0]}`); break; }
       if (out.skip) { result.skips.push(`${stepId}: ${out.skip}`); continue; }
       for (const label of out.shots) await shoot(label);
       if (out.after) await out.after();

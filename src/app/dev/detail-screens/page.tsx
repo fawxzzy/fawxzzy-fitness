@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { CreateDayScreen } from "@/app/routines/[id]/new-workout-plan/CreateDayScreen";
 import { CreateRoutineDayClient } from "@/app/routines/CreateRoutineDayClient";
 import { EditDayAddExerciseScreen } from "@/app/routines/[id]/edit/day/[dayId]/EditDayAddExerciseScreen";
+import { RoutineHomeFrame } from "@/app/routines/[id]/RoutineHomeFrame";
 import { WorkoutPlansPageClient } from "@/app/routines/WorkoutPlansPageClient";
 import { DaysLibraryScreen } from "@/app/routines/workout-plans/DaysLibraryScreen";
 import { SessionQuickAddExerciseForm } from "@/app/session/[id]/SessionQuickAddExerciseForm";
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { AddExerciseScaffold } from "@/components/exercises/AddExerciseScaffold";
 import { formatAddExerciseSubtitle } from "@/lib/header-meta";
 import { assertDevPageAvailable } from "@/lib/dev-route-guard-page";
@@ -133,8 +134,8 @@ export default async function DevDetailScreensPage(props: {
     case "days-empty":
       return (
         <DaysLibraryScreen>
-          {/* A read-only child of Routines: the bottom tab bar shows here as on /routines/workout-plans. */}
-          <AppTabBarPreview pathname="/routines/workout-plans" />
+          {/* A read-only child of Routines: the menu button shows here as on /routines/workout-plans. */}
+          <AppMenuPreview pathname="/routines/workout-plans" />
           <WorkoutPlansPageClient
             routinesHref="/routines"
             newWorkoutPlanHref={`${FIXTURE_ROUTINE_HREF}/new-workout-plan`}
@@ -144,6 +145,14 @@ export default async function DevDetailScreensPage(props: {
               : days.map((day) => ({ ...day, href: `/routines/${day.sourceRoutineId}/edit/day/${day.sourceRoutineDayId}` }))}
           />
         </DaysLibraryScreen>
+      );
+    case "routine-home":
+      return (
+        <RoutineHomeFrame title={names.routineName} isActiveRoutine>
+          {/* A read-only child of Routines: Back 44, one-line title, one trailing chip, then the menu button, as on /routines/<id>. */}
+          <AppMenuPreview pathname="/routines/fixture-routine" />
+          <p data-routine-cycle-summary="true" className="px-1 text-[13px] text-[rgb(var(--text-secondary)/0.9)]">4 training days · 3 rest days</p>
+        </RoutineHomeFrame>
       );
     case "routine-add-exercise":
       return (

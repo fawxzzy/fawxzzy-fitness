@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { RegressionBodyFlag } from "@/app/dev/mobile-regression/RegressionBodyFlag";
 import { findSwitchDayVariant, SWITCH_DAY_VARIANTS } from "@/app/dev/switch-day/switchDayFixtures";
 import { TodayDayPicker } from "@/app/today/TodayDayPicker";
-import { AppTabBarPreview } from "@/components/AppTabBar";
+import { AppMenuPreview } from "@/components/AppMenu";
 import { AppBackdropOverride } from "@/components/layout/AppBackdrop";
 import { ContentRail } from "@/components/layout/ContentRail";
 import { ScrollScreenWithBottomActions } from "@/components/layout/ScrollScreenWithBottomActions";
@@ -46,7 +46,7 @@ export default async function DevSwitchDayFullScreenPage(
   const backdrop = resolveDevRegressionBackdrop({ screen: "today", backdrop: searchParams.backdrop });
   const screen = (
     <MainTabScreen topNavMode="none" ambientPreset="today">
-      <AppTabBarPreview pathname="/today" />
+      <AppMenuPreview pathname="/today" />
       <RegressionBodyFlag />
       <div hidden data-mobile-regression-root="true" data-mobile-regression-id={`switch-day-${variant.id}`} data-mobile-regression-screen="today" />
       <ScrollScreenWithBottomActions

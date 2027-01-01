@@ -8,6 +8,7 @@ export const DETAIL_SCREEN_FIXTURE_IDS = [
   "copy-day",
   "days",
   "days-empty",
+  "routine-home",
   "routine-add-exercise",
   "session-add-exercise",
 ] as const;

@@ -1,0 +1,179 @@
+/*
+ * Fitness values for the shared header drop-down menu (src/components/AppMenu.tsx) and the bottom "workout running"
+ * pill (src/components/WorkoutRunningPill.tsx). Imported in layout.tsx AFTER the kit's `menu/menu.css` and globals.css.
+ * The structure, motion and keyboard behaviour are the kit's (`@fawxzzy/app-kit/menu`); this file only sets Fitness's
+ * tokens on the kit's variables, so a kit update lands without a copy to merge. Component-scoped on purpose
+ * (`.app-menu-*`, `.app-running-pill*`): nothing here touches a global rule.
+ *
+ * DESIGN-CONTRACT.md 15.6: panel 176px, opaque rgb(9,13,18), 4px under the button (the kit measures the toggle),
+ * radius 10, 1px accent keyline at 62%, glow 0 0 18px accent/.16 + 0 18px 40px bg/.55; rows 44px, 20px icon, 15px label;
+ * current row = 13% accent tint + 3px left bar + aria-current; open 180ms, close 140ms, 10px slide; rows stagger at
+ * 40ms + i x 35ms. Reduced motion turns the slide and the stagger off.
+ */
+
+.app-menu-toggle,
+.app-menu-panel {
+  --fx-accent: var(--accent);
+  --fx-text: var(--text-secondary);
+  --fx-muted: var(--text-muted);
+  --fx-panel-strong: 9 13 18;
+  --fx-menu-width: 176px;
+  --fx-menu-border: rgb(var(--accent) / 0.62);
+  --fx-menu-current-ink: rgb(var(--text-primary));
+  --fx-elev-menu: 0 0 18px rgb(var(--accent) / 0.16), 0 18px 40px rgb(var(--bg-app) / 0.55);
+  --fx-menu-rise: 10px;
+  --fx-menu-open-ms: 180ms;
+  --fx-menu-close-ms: 140ms;
+  --fx-menu-z: 60;
+}
+
+/* The toggle is a header icon button: no surface fill or ring from the global `button` rule. */
+.app-menu-toggle {
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.app-menu-toggle[data-state="open"] {
+  background-color: rgb(var(--accent) / 0.14);
+  color: rgb(var(--accent));
+}
+
+.app-menu-toggle:focus-visible,
+.app-menu-item:focus-visible,
+/* The panel moves focus itself (current row on open, arrows); some engines (WebKit on Linux) do not match :focus-visible
+   for script focus, so an open panel always rings the focused row. */
+.app-menu-panel[data-state="open"] .app-menu-item:focus {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.app-menu-panel {
+  /* Opaque, never translucent: page text must not ghost through. */
+  background-color: rgb(9 13 18);
+}
+
+.app-menu-item {
+  padding-right: 12px;
+  font-weight: 500;
+  color: rgb(var(--text-secondary));
+  text-decoration: none;
+}
+
+.app-menu-item[aria-current="page"] {
+  font-weight: 600;
+  color: rgb(var(--text-primary));
+}
+
+.app-menu-item[aria-current="page"] .fx-menu-icon {
+  color: rgb(var(--accent));
+}
+
+/* The page behind does not scroll or take touches while the menu is open (the kit freezes with `inert` when the
+   header is outside the content; here the header lives inside the scroll area, so the scroll container is locked). */
+html[data-fx-menu="open"] [data-app-scroll-container="true"] {
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+/* Row stagger: 40ms + row x 35ms. Only while open, so closing is the panel's 140ms fade and slide alone. */
+@keyframes app-menu-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.app-menu-panel[data-state="open"] .app-menu-item {
+  animation: app-menu-row-in 180ms ease-out both;
+  animation-delay: calc(40ms + var(--app-menu-row, 0) * 35ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-menu-panel,
+  .app-menu-panel[data-state="open"] {
+    --fx-menu-rise: 0px;
+  }
+
+  .app-menu-panel[data-state="open"] .app-menu-item {
+    animation: none;
+  }
+}
+
+/* --- Workout running pill --------------------------------------------------------------------------------------- */
+
+.app-running-pill-row {
+  position: relative;
+  z-index: 10;
+  flex: none;
+  padding: 0 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+.app-running-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-height: 56px;
+  margin: 0 auto;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background-color: rgb(var(--accent));
+  color: rgb(var(--text-on-accent));
+  font-size: 15px;
+  font-weight: 650;
+  text-align: left;
+  box-shadow: 0 12px 30px -10px rgb(var(--accent) / 0.8);
+  -webkit-tap-highlight-color: transparent;
+  animation: app-running-pill-rise 220ms ease-out both;
+}
+
+.app-running-pill:active {
+  transform: scale(0.985);
+}
+
+.app-running-pill:focus-visible {
+  outline: 2px solid rgb(var(--text-primary));
+  outline-offset: 2px;
+  box-shadow: 0 12px 30px -10px rgb(var(--accent) / 0.8);
+}
+
+.app-running-pill-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.app-running-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-running-pill-go {
+  margin-left: auto;
+  flex: none;
+}
+
+@keyframes app-running-pill-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-running-pill {
+    animation: none;
+  }
+}

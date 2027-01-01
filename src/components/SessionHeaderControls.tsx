@@ -68,7 +68,7 @@ export function SessionPauseButton({ backHref }: { backHref?: string }) {
 
 // The live workout is a detail screen (DESIGN-CONTRACT.md section 15) with its own exit rules: title "Workout",
 // one subtitle line (day · routine), the inline sync status on the title line ("– Offline"), and Pause top right.
-// No tab bar and no left Back: the only ways out are Pause (back to Today, workout keeps running) and Finish.
+// No menu button and no left Back: the only ways out are Pause (back to Today, workout keeps running) and Finish.
 // Progress counts live in the exercise list, not in the header. The workout clock (DESIGN #2) sits left of Pause: it is
 // derived from the session start time, so it survives a reload, and it is local display only (nothing is saved).
 // A completed workout (opened from a link after Finish) has nothing to pause: it shows the plain left Back instead,

@@ -4,14 +4,14 @@ import {
   APP_TAB_DESTINATIONS,
   classifyAppRoute,
   isDevPath,
-  isKeyboardSqueezingLayout,
   normalizeAppPath,
   resolveActiveTabHref,
-  resolveAppTabBarPath,
-  resolveAppTabBarVisibility,
+  resolveAppMenuPath,
+  resolveAppMenuVisibility,
+  resolveWorkoutRunningPillVisibility,
 } from "./app-tabs.ts";
 
-const visible = (pathname: string) => resolveAppTabBarVisibility({ pathname });
+const visible = (pathname: string | null) => resolveAppMenuVisibility({ pathname, suppressed: false });
 
 test("tabs are Today, Routines, History, Settings and never leave the app", () => {
   assert.deepEqual(APP_TAB_DESTINATIONS.map((item) => item.label), ["Today", "Routines", "History", "Settings"]);
@@ -36,7 +36,7 @@ test("/account highlights Settings; other screens highlight nothing", () => {
   assert.equal(resolveActiveTabHref(null), null);
 });
 
-// The route-visibility table in docs/mobile-shell-contract.md ("Bottom tab bar"). Keep the two in step.
+// The route-visibility table in docs/mobile-shell-contract.md ("Header drop-down menu"). Keep the two in step.
 const VISIBILITY_TABLE: ReadonlyArray<[string, ReturnType<typeof classifyAppRoute>]> = [
   ["/today", "tab"],
   ["/routines", "tab"],
@@ -83,7 +83,7 @@ test("every route lands in the documented kind", () => {
   }
 });
 
-test("the bar shows on tab roots and read-only children only", () => {
+test("the menu button shows on tab roots and read-only children only", () => {
   for (const [pathname, kind] of VISIBILITY_TABLE) {
     assert.equal(visible(pathname), kind === "tab" || kind === "child", pathname);
   }
@@ -95,29 +95,35 @@ test("trailing slashes and query strings do not change the decision", () => {
   assert.equal(visible("/today/"), true);
   assert.equal(visible("/routines/new/"), false);
   assert.equal(visible(""), false);
-  assert.equal(resolveAppTabBarVisibility({ pathname: null }), false);
+  assert.equal(visible(null), false);
 });
 
-test("an in-route editor or a squeezing keyboard hides the bar even on a tab", () => {
-  assert.equal(resolveAppTabBarVisibility({ pathname: "/history/s-1", suppressed: true }), false);
-  assert.equal(resolveAppTabBarVisibility({ pathname: "/today", keyboardOpen: true }), false);
-  assert.equal(resolveAppTabBarVisibility({ pathname: "/today", suppressed: false, keyboardOpen: false }), true);
+test("an in-route editor hides the menu button even on a tab", () => {
+  assert.equal(resolveAppMenuVisibility({ pathname: "/history/s-1", suppressed: true }), false);
+  assert.equal(resolveAppMenuVisibility({ pathname: "/today", suppressed: false }), true);
 });
 
 test("a /dev fixture can preview a product route; the preview never applies outside /dev", () => {
   assert.equal(isDevPath("/dev"), true);
   assert.equal(isDevPath("/dev/mobile-regression"), true);
   assert.equal(isDevPath("/devices"), false);
-  assert.equal(resolveAppTabBarPath("/dev/mobile-regression", "/today"), "/today");
-  assert.equal(resolveAppTabBarPath("/dev/mobile-regression", null), "/dev/mobile-regression");
-  assert.equal(resolveAppTabBarPath("/routines/new", "/today"), "/routines/new");
-  assert.equal(visible(resolveAppTabBarPath("/dev/mobile-regression", "/session/x")), false);
+  assert.equal(resolveAppMenuPath("/dev/mobile-regression", "/today"), "/today");
+  assert.equal(resolveAppMenuPath("/dev/mobile-regression", null), "/dev/mobile-regression");
+  assert.equal(resolveAppMenuPath("/routines/new", "/today"), "/routines/new");
+  assert.equal(visible(resolveAppMenuPath("/dev/mobile-regression", "/session/x")), false);
 });
 
-test("the keyboard only counts when the layout viewport shrinks with a field focused", () => {
-  assert.equal(isKeyboardSqueezingLayout({ baselineHeight: 844, currentHeight: 500, editableFocused: true }), true);
-  assert.equal(isKeyboardSqueezingLayout({ baselineHeight: 844, currentHeight: 844, editableFocused: true }), false, "iOS / Chrome resizes-visual: no change, no hide");
-  assert.equal(isKeyboardSqueezingLayout({ baselineHeight: 844, currentHeight: 500, editableFocused: false }), false, "a rotate or window resize is not a keyboard");
-  assert.equal(isKeyboardSqueezingLayout({ baselineHeight: 844, currentHeight: 760, editableFocused: true }), false, "a small change (URL bar) is not a keyboard");
-  assert.equal(isKeyboardSqueezingLayout({ baselineHeight: 0, currentHeight: 0, editableFocused: true }), false);
+test("the workout running pill: needs a running workout, never on Today, never where the menu is hidden", () => {
+  const pill = (pathname: string | null, hasActiveSession = true, suppressed = false) =>
+    resolveWorkoutRunningPillVisibility({ pathname, suppressed, hasActiveSession });
+  for (const pathname of ["/routines", "/history", "/settings", "/history/s-1", "/account"]) {
+    assert.equal(pill(pathname), true, pathname);
+    assert.equal(pill(pathname, false), false, `${pathname} without a running workout`);
+    assert.equal(pill(pathname, true, true), false, `${pathname} while an editor hides the menu`);
+  }
+  assert.equal(pill("/today"), false, "Today has its own Resume workout button");
+  assert.equal(pill("/today/"), false);
+  for (const pathname of ["/session/s-1", "/routines/new", "/login", "/dev/mobile-regression", null]) {
+    assert.equal(pill(pathname), false, String(pathname));
+  }
 });

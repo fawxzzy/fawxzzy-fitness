@@ -2,7 +2,7 @@ import type { ActionResult } from "@/lib/action-result";
 
 // Start/Resume on Today call JSON routes. A dropped connection, a proxy 502 or an HTML 500 page is not JSON:
 // `response.json()` throws, and an unhandled throw inside the button's transition reaches the app error boundary,
-// which replaces the whole app (tab bar included) with "Could not load". These helpers turn every failure shape
+// which replaces the whole app (header menu included) with "Could not load". These helpers turn every failure shape
 // into a plain ActionResult so the screen keeps its shell and shows one inline error notice instead.
 
 export const SESSION_START_FAILED_MESSAGE = "Could not start the workout. Try again.";

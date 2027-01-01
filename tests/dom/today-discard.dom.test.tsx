@@ -4,6 +4,7 @@ import test, { afterEach } from "node:test";
 import { Component, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppProviders, createRouterSpy } from "./providers.tsx";
+import { ScreenHeader } from "../../src/components/ui/app/ScreenHeader.tsx";
 import { ConfirmedServerFormButton } from "../../src/components/destructive/ConfirmedServerFormButton.tsx";
 import { runBestEffortSteps } from "../../src/lib/best-effort-steps.ts";
 import { TodayNoticeHost } from "../../src/app/today/TodayNoticeHost.tsx";
@@ -42,7 +43,7 @@ function renderDiscard(action: (formData: FormData) => unknown, failureMessage: 
   render(
     <AppProviders router={router} pathname="/today">
       <ShellBoundary>
-        <nav aria-label="Tabs">Today Routines History Settings</nav>
+        <ScreenHeader kind="tab" title="Today" />
         <ConfirmedServerFormButton
           action={async (formData: FormData) => {
             submitted.push(formData);
@@ -78,7 +79,7 @@ test("Today discard: an { ok: false } result closes the dialog and shows the ser
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   assert.equal(submitted.length, 1);
   assert.equal(submitted[0].get("sessionId"), "s-live");
-  assert.ok(screen.getByRole("navigation", { name: "Tabs" }));
+  assert.ok(screen.getByRole("button", { name: "Open menu" }), "the header and its menu button are still there");
   assert.equal(lastRouterCalls?.refresh, 1, "a failure re-reads Today so a stale Discard button does not stay");
 });
 
@@ -93,7 +94,7 @@ test("Today discard: a thrown action (offline / 500) shows the failure notice an
   assert.equal(notice.textContent?.includes(FAILURE), true);
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   assert.equal(screen.queryByText("Could not load"), null, "the error boundary did not replace the app");
-  assert.ok(screen.getByRole("navigation", { name: "Tabs" }));
+  assert.ok(screen.getByRole("button", { name: "Open menu" }), "the header and its menu button are still there");
   assert.equal(lastRouterCalls?.refresh, 1);
 });
 

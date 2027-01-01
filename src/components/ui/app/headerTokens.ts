@@ -23,6 +23,9 @@ export const screenHeaderTokens = {
   subtitle: "truncate text-sm leading-5 text-[rgb(var(--text-muted))]",
   // At most one 44x44 icon action or one chip.
   trailingSlot: "-mr-1 flex min-h-11 min-w-11 shrink-0 items-center justify-end",
+  // The drop-down menu button, top RIGHT after the trailing action (the 44x44 kit toggle carries its own -8px end margin).
+  // Empty (no width) on a route where the menu does not show.
+  menuSlot: "flex shrink-0 items-start justify-end empty:hidden",
   // The one header icon-button look (44x44, no border, no shadow, no glow). `!` beats the global
   // `button, [type="button"]` rule in globals.css, which otherwise adds a surface fill and a 1px ring.
   iconAction:

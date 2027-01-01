@@ -37,7 +37,7 @@ export function WorkoutPlansPageClient({
   const [isPending, startTransition] = useTransition();
 
   const actionsNode = useMemo(() => (
-    // One action: the bottom tab bar already goes to Routines, so the dock no longer repeats it (DESIGN.md #2).
+    // One action: the header menu already goes to Routines, so the dock no longer repeats it (DESIGN.md #2).
     <BottomActionSingle>
       {newWorkoutPlanHref ? (
         <BottomDockLink href={newWorkoutPlanHref} intent="positive">

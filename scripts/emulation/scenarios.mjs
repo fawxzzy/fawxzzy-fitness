@@ -11,7 +11,10 @@
  * it runs in browser mode and is skipped on the standalone presets. Every other scenario runs as an INSTALLED app (the
  * in-app UI renders only in display-mode standalone; in a tab it shows the install gate), see run.mjs.
  *
- * `drive` steps (implemented in run.mjs): 'keyboard-open' focuses the first logger input and shrinks the layout viewport by
+ * `drive` steps (implemented in run.mjs): 'menu-open' (tap the header menu button, measure the panel against the spec, check
+ * the current row named by `currentRow`), 'menu-keyboard' (keyboard only: Enter, arrows, Home/End, Tab cycle, Escape),
+ * 'menu-outside-tap' (the closing tap is swallowed), 'menu-reduced-motion' (slide and stagger off), 'workout-header' (no menu
+ * button, Pause pill), 'running-pill' / 'running-pill-hidden' (the bottom pill from the active-session hint); 'keyboard-open' focuses the first logger input and shrinks the layout viewport by
  * the preset's keyboard height, the way a soft keyboard does on Android Chrome and iOS Safari standalone.
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
@@ -25,28 +28,29 @@ import { VISUAL_FITNESS_STATE_REGISTRY } from '../qa/visual-fitness-state-regist
 /** Registry ids the playthrough visits, in order. Phone-first: the Fitness UI is a phone PWA. */
 export const SCENARIO_PLAN = [
   { id: 'public:install', drive: [], browserOnly: true },
-  { id: 'signed-in:today-default', drive: [] },
-  { id: 'signed-in:active-workout-session', drive: [] },
+  { id: 'signed-in:today-default', drive: ['menu-open', 'running-pill-hidden'], currentRow: 'Today' },
+  { id: 'signed-in:active-workout-session', drive: ['workout-header'] },
   { id: 'signed-in:session-logger-strength-weight', drive: ['keyboard-open'] },
-  { id: 'signed-in:routines-list-view', drive: [] },
-  { id: 'signed-in:history-sessions-compact', drive: [] },
-  { id: 'signed-in:settings-default', drive: [] },
+  { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-tab-entry', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
+  { id: 'signed-in:history-sessions-compact', drive: ['menu-open'], currentRow: 'History' },
+  { id: 'signed-in:settings-default', drive: ['menu-open'], currentRow: 'Settings' },
   { id: 'auth:login', drive: [] },
   { id: 'auth:login-remembered-password', drive: ['keyboard-open'] },
+  { id: 'dev:detail-header-long-title-chip', route: '/dev/detail-screens?screen=routine-home&long=1', assertions: [{ kind: 'selector', value: '[data-screen-header="detail"] [data-screen-header-trailing]' }], drive: ['detail-header', 'menu-open', 'menu-tab-entry'], currentRow: 'Routines' },
   { id: 'dev:body-map', route: '/dev/body-map', assertions: [{ kind: 'selector', value: '[data-body-map-gallery]' }], drive: ['body-map-keyboard', 'body-map-flip'] },
   { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] }
 ];
 
 /** Resolves the plan against the registry. Throws when a planned id is not in the registry (the index cannot drift). */
 export const resolveScenarios = (registry = VISUAL_FITNESS_STATE_REGISTRY, plan = SCENARIO_PLAN) =>
-  plan.map(({ id, drive, browserOnly = false, route, assertions }) => {
+  plan.map(({ id, drive, browserOnly = false, route, assertions, currentRow = null }) => {
     if (route !== undefined) {
       if (!route.startsWith('/dev/')) throw new Error(`Scenario ${id} is not a /dev fixture route (${route})`);
       if (!assertions || assertions.length === 0) throw new Error(`Scenario ${id} must assert something rendered`);
-      return { id, route, assertions, drive, family: 'dev-gallery', browserOnly };
+      return { id, route, assertions, drive, family: 'dev-gallery', browserOnly, currentRow };
     }
     const state = registry.find((s) => s.id === id);
     if (!state) throw new Error(`Scenario ${id} is not in scripts/qa/visual-fitness-state-registry.mjs`);
     if (!browserOnly && !state.requestedRoute?.startsWith('/dev/')) throw new Error(`Scenario ${id} is not a /dev fixture route (${state.requestedRoute})`);
-    return { id, route: state.requestedRoute, assertions: state.assertions ?? [], drive, family: state.family, browserOnly };
+    return { id, route: state.requestedRoute, assertions: state.assertions ?? [], drive, family: state.family, browserOnly, currentRow };
   });
