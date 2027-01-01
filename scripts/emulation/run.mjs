@@ -496,6 +496,7 @@ const DRIVE_STEPS = {
     await press(page.locator('[data-workout-set-list] [data-set-row-kind="done"]').last().getByRole('button', { name: /^Delete/ }));
     await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
     need(await logged() === before, 'the deleted set row did not leave at once');
+    need(await page.locator('[data-app-notice-pill] [data-app-notice-pill-action]').count() === 1, 'the delete-set Undo is not the top pill');
     await shoot('workout-delete-undo');
     await press(page.getByRole('button', { name: 'Undo' }));
     await page.waitForFunction((n) => document.querySelectorAll('[data-workout-set-list] [data-set-row-kind="done"]').length === n, before + 1, { timeout: 4000 });
@@ -689,6 +690,7 @@ const DRIVE_STEPS = {
     need(/^Most worked: \w/.test(most), `unexpected most worked line: ${most}`);
     need(await page.locator('[data-history-compare-text]').first().innerText() !== '', 'the compared-with-the-week-before line is empty');
     need(await page.locator('[data-history-compact-stats] [role="progressbar"]').count() === 1, 'the workout card shows no plan bar');
+    await page.waitForFunction(() => { const n = document.querySelector('[data-history-number="total-workouts"] [data-count-up]'); return n !== null && n.textContent === n.getAttribute('data-count-up'); }, undefined, { timeout: 6000 }).catch(() => { throw new Error('the History total-workouts number never finished counting up'); });
     return { shots: ['history-v6-overview'] };
   },
   // Smoothness pass (FF-V6-11). The Undo pill: top centre, inside the phone width, the Undo button at least 44 px tall.
@@ -726,32 +728,44 @@ const DRIVE_STEPS = {
     await tap(trigger);
     await tap(page.getByRole('menuitem', { name: 'Delete workout' }));
     await waitSel(page, '[data-app-notice-pill]', { state: 'visible', timeout: 4000 });
+    // The reload shows the app loader for a moment; a shot taken through it is not the screen (caught by eye 2027-01-01).
+    await page.waitForFunction(() => { const l = document.querySelector('[data-app-loader]'); if (!l) return true; const s = getComputedStyle(l); return s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0 || l.getBoundingClientRect().height === 0; }, undefined, { timeout: 8000 }).catch(() => undefined);
+    await sleep(MS.step);
     const pill = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('[data-app-notice-pill]')); return { opacity: Number(s.opacity), transform: s.transform }; });
     need(pill.opacity === 1 && (pill.transform === 'none' || pill.transform === 'matrix(1, 0, 0, 1, 0, 0)'), 'the pill still moves or fades under reduced motion: ' + JSON.stringify(pill));
     return { shots: ['smoothness-reduced-motion'], after: async () => { await tap(page.locator('[data-app-notice-pill-action]')); await page.emulateMedia({ reducedMotion: 'no-preference' }); } };
   },
   // Pill toasts in the workout (FF-V6-11): Skip exercise and Remove exercise each show the top pill with Undo, and Undo brings it back.
-  'session-pills': async ({ page, preset }) => {
+  'session-pills': async ({ page, preset, shoot }) => {
     const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } };
     const sheet = '[data-exercise-more-sheet="true"]';
-    const shots = [];
-    for (const [row, text] of [['skip', /Skipped/], ['remove', /removed/i]]) {
-      await press(page.locator('[data-workout-more="true"]'));
-      await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
-      await sleep(MS.step);
-      const btn = page.locator(`${sheet} [data-more-row="${row}"]`);
-      need(await btn.count() === 1, `the More sheet has no ${row} row`);
-      await press(btn);
+    // Runs on the exercise the workout-v6 step swiped to. Remove goes first: it is offered only before a set is logged, and Skip
+    // closes the open exercise, so nothing is left open after it.
+    for (const [row, text] of [['remove', /removed/i], ['skip', /Skipped/]]) {
+      if (await page.locator('[data-workout-more="true"]').count() === 1) {
+        await page.evaluate(() => document.querySelector('[data-workout-more="true"]')?.scrollIntoView({ block: 'center' }));
+        await press(page.locator('[data-workout-more="true"]'));
+        await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
+        await sleep(MS.step);
+        const rowBtn = page.locator(`${sheet} [data-more-row="${row}"]`);
+        need(await rowBtn.count() === 1, `the More sheet has no ${row} row`);
+        await press(rowBtn);
+      } else {
+        // Remove leaves the first exercise in its collapsed card: its own More menu carries Skip.
+        need(row === 'skip', 'no More button before the ' + row + ' step');
+        await press(page.locator('button[aria-label^="More actions for"]').first());
+        await press(page.getByRole('menuitem', { name: /Skip/ }).first());
+      }
       await waitSel(page, '[data-app-notice-pill]', { state: 'visible', timeout: 4000 });
       const msg = await page.locator('[data-app-notice-pill]').innerText();
       need(text.test(msg), `the ${row} pill says "${msg}"`);
       need(await page.locator('[data-app-notice-pill] [data-app-notice-pill-action]').count() === 1, `the ${row} pill has no Undo`);
       await sleep(MS.step);
-      shots.push(`session-pill-${row}`);
+      await shoot(`session-pill-${row}`);
       await press(page.locator('[data-app-notice-pill-action]'));
       await waitGone(page, '[data-app-notice-pill]', 6000);
     }
-    return { shots };
+    return { shots: [] };
   },
   'today-tip-dismiss': async ({ page }) => {
     const tip = page.locator('[data-today-first-time-tip]').first();
