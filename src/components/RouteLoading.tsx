@@ -72,7 +72,7 @@ export type RouteSkeletonSpec = { kind: "rows" | "cards"; label: string; count?:
  * `skeleton` is given, also draws the placeholder shapes in the page, so a load shorter than the loader's delay shows
  * the shape of the screen instead of a blank one. The shapes pulse and stop under reduced motion (Skeleton.tsx).
  */
-export function RouteTabLoading({ skeleton }: { skeleton?: RouteSkeletonSpec } = {}) {
+export function RouteTabLoading({ skeleton }: { skeleton?: RouteSkeletonSpec }) {
   return (
     <>
       <RouteLoading

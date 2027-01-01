@@ -20,7 +20,7 @@ export function RiseIn({
   ...rest
 }: {
   index: number;
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
   const reduced = Boolean(useReducedMotion());

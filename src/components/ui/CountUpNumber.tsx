@@ -77,7 +77,6 @@ export function CountUpNumber({
       setText(safeValue);
     };
     // `format` is a stable module-level function at every call site; it is not a dependency on purpose.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduceMotion, safeValue]);
 
   return (
