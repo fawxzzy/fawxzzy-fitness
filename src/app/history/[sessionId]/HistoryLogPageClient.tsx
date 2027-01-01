@@ -37,6 +37,8 @@ export function HistoryLogPageClient(props: {
   recapArtifact?: WorkoutRecapArtifact | null;
   backHref: string;
   initialExpandedExerciseId?: string | null;
+  /** How each set felt, by set id (v6 per-set feel). Omitted or empty when nothing was answered. */
+  setFeels?: Record<string, "easy" | "good" | "hard">;
   /** Whether "Repeat workout" can start from this session; omitted on fixture/preview data (no card). */
   repeatWorkout?: RepeatWorkoutAvailability;
 }) {

@@ -37,6 +37,7 @@ import { loadHistorySessionsScopePayloadForUser } from "@/lib/history-sessions-p
 import { isFitnessDistanceUnit, type FitnessDistanceUnit } from "@/lib/fitness-distance-units";
 import type { ProgressionEventRow, RoutineDayExerciseRow, SessionExerciseRow, SessionRow, SetRow } from "@/types/db";
 import { getRepeatWorkoutAvailability } from "@/lib/repeat-workout";
+import { getSavedSetFeelForSession } from "@/lib/session-set-feel-queries";
 import { HistoryLogPageClient } from "./HistoryLogPageClient";
 import { buildSessionSummary } from "../session-summary";
 import { loadHistoryDetailRows, resolveHistoryExerciseName } from "@/lib/history-session-detail-loader";
@@ -446,6 +447,11 @@ export default async function HistoryLogDetailsPage(props: PageProps) {
         exerciseNameMap,
       ),
     };
+    // v6 detail: how each set felt (Easy, Good, Hard). Empty while the feature is off or on any read error.
+    const savedSetFeel = await getSavedSetFeelForSession(supabase, {
+      userId: user.id,
+      sessionExerciseIds: orderedSessionExercises.map((exercise) => String(exercise.id)),
+    }).catch(() => ({ feels: {}, flags: {} }));
     const clientExercises = toClientPlainObject(orderedSessionExercises.map((exercise) => {
       const exerciseId = String(exercise.exercise_id);
       const metadata = exerciseMetadataById.get(exerciseId);
@@ -547,6 +553,7 @@ export default async function HistoryLogDetailsPage(props: PageProps) {
           logId={sessionRow.id}
           initialDayName={effectiveDayName}
           initialNotes={sessionRow.notes}
+          setFeels={savedSetFeel.feels}
           unitLabel={unitLabel}
           exerciseNameMap={exerciseNameRecord}
           sessionSummary={clientSessionSummary}
