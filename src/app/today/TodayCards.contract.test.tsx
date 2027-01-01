@@ -232,10 +232,12 @@ test("CardNotice: status role for neutral and attention, alert for danger, glyph
   assert.match(danger, /Could not load Today\./);
 });
 
-test("Today wiring: picker rows are ExerciseRowCards with the progression action row inside the card; the picker ul>li semantics stay", () => {
+test("Today wiring: picker rows are one hairline list (TodayExerciseList) with the progression action row inside the row; the ul>li semantics stay", () => {
   const picker = readSource("./TodayDayPicker.tsx");
 
-  assert.match(picker, /<TodayExerciseCard/);
+  // v6 PR 7: one surface with hairlines (TodayExerciseList) replaces the separate cards; the shared TodayExerciseCard is untouched.
+  assert.match(picker, /<TodayExerciseList\s+exercises=\{selectedDay\.exercises\}\s+getRowExtras=/);
+  assert.doesNotMatch(picker, /<TodayExerciseCard/);
   assert.match(picker, /<CardActionRow/);
   assert.match(picker, /label=\{`Progression update for \$\{exercise\.name\}`\}/);
   // Switch Day is the shared TodaySwitchDayList (ul>li semantics pinned in TodaySwitchDayCard.contract.test.tsx).

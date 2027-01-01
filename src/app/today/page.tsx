@@ -1,11 +1,13 @@
 import { TodayFloatingHeaderSlot } from "@/app/today/TodayFloatingHeaderSlot";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isRoutineArchived, selectWithRoutineArchiveCompat } from "@/lib/routine-archive";
 import { revalidatePath } from "next/cache";
 import { TodayClientShell } from "@/app/today/TodayClientShell";
 import { TodayStartButton } from "@/app/today/TodayStartButton";
 import { TodayOfflineBridge } from "@/app/today/TodayOfflineBridge";
-import { TodayDayPicker } from "@/app/today/TodayDayPicker";
+import { TodayDayPicker, type TodayWeekData } from "@/app/today/TodayDayPicker";
+import { TodayDayBlock } from "@/app/today/TodayDayBlock";
 import { TodayNoticeHost } from "@/app/today/TodayNoticeHost";
 import { TodayRouteRevalidator } from "@/app/today/TodayRouteRevalidator";
 import { TodayExerciseRows } from "@/app/today/TodayExerciseRows";
@@ -36,7 +38,12 @@ import {
   resolveTodayDisplayDay,
 } from "@/lib/today-page-state";
 import { resolveTodayNoticeMessage } from "@/lib/today-notice";
+import { buildTodayDayStats } from "@/lib/today-day-stats";
+import { addDays, getWeekLookupDates, getWeekStartDate } from "@/lib/today-week";
+import { parseTodayWeekPrefs, resolveTodayWeekPrefs, TODAY_WEEK_PREFS_COOKIE } from "@/lib/today-week-prefs";
+import { resolveWeekDayIndexByDate } from "@/lib/today-week-schedule";
 import {
+  formatDateInTimeZone,
   formatRoutineDayStableDisplayName,
   getCurrentCycleOccurrenceContext,
   getRoutineDayResolvedWeekdayLabel,
@@ -284,6 +291,7 @@ export default async function TodayPage(
   let allDayExercises: RoutineDayExerciseRow[] = [];
   let todayDayIndex: number | null = null;
   let todayReferenceDate: string | null = null;
+  let weekData: TodayWeekData | null = null;
   let completedTodayCount = 0;
   let completedDayIndexes: number[] = [];
   let inProgressSession: SessionRow | null = null;
@@ -499,6 +507,68 @@ export default async function TodayPage(
       completedDayIndexes = completionSummary.completedDayIndexes;
     } catch (error) {
       markBootstrapFailure("completion fetch", error);
+    }
+
+    // Week strip data (v6 PR 7): the routine day per date from the same schedule resolver, the dates with a finished
+    // workout this week, and whether this person has finished any workout yet (first-time tip). Never fatal: without
+    // it Today shows the single-day screen it always had.
+    if (todayReferenceDate && routineDays.length > 0 && !fetchFailed) {
+      try {
+        const routineTimeZone = activeRoutine.timezone || profile.timezone;
+        const weekDates = getWeekLookupDates(todayReferenceDate);
+        const weekMonday = getWeekStartDate(todayReferenceDate);
+        const [doneSessionsResult, finishedCountResult, cookieStore] = await Promise.all([
+          supabase
+            .from("sessions")
+            .select("performed_at")
+            .eq("user_id", user.id)
+            .eq("status", "completed")
+            .eq("routine_id", activeRoutine.id)
+            .gte("performed_at", `${addDays(weekMonday, -1)}T00:00:00.000Z`)
+            .lt("performed_at", `${addDays(weekMonday, 8)}T00:00:00.000Z`),
+          supabase
+            .from("sessions")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", user.id)
+            .eq("status", "completed"),
+          cookies(),
+        ]);
+        if (doneSessionsResult.error) {
+          throw doneSessionsResult.error;
+        }
+        const weekDateSet = new Set(weekDates.filter((date) => date >= weekMonday));
+        const doneDates = [...new Set(
+          (doneSessionsResult.data ?? [])
+            .map((row) => formatDateInTimeZone(new Date(row.performed_at), routineTimeZone))
+            .filter((date): date is string => date !== null && weekDateSet.has(date)),
+        )];
+        weekData = {
+          routineId: activeRoutine.id,
+          dayIndexByDate: resolveWeekDayIndexByDate({
+            todayDate: todayReferenceDate,
+            cycleLengthDays: activeRoutine.cycle_length_days,
+            scheduleMode: activeRoutine.schedule_mode,
+            startDate: activeRoutine.start_date,
+          }),
+          doneDates,
+          routineStartDate: activeRoutine.start_date ?? null,
+          scheduleMode: activeRoutine.schedule_mode ?? null,
+          initialPrefs: resolveTodayWeekPrefs(
+            parseTodayWeekPrefs(cookieStore.get(TODAY_WEEK_PREFS_COOKIE)?.value),
+            { routineId: activeRoutine.id, weekStart: weekMonday },
+          ),
+          showFirstTimeTip: !finishedCountResult.error && (finishedCountResult.count ?? 0) === 0,
+        };
+      } catch (error) {
+        logTodayBootstrapFailure({
+          step: "optional enrichments fetch",
+          userId: user.id,
+          routineId: activeRoutine.id,
+          activeRoutineId: profile.active_routine_id,
+          error,
+        });
+        weekData = null;
+      }
     }
 
     try {
@@ -834,6 +904,27 @@ export default async function TodayPage(
           {earnedInstallPromptEnabled ? <EarnedInstallPrompt /> : null}
           {todayPayload.inProgressSessionId ? (
             <TodayOverviewScaffold>
+              {weekData ? (
+                <TodayDayBlock
+                  eyebrow={[todayPayload.routine.name.trim(), routineDayWeekday].filter(Boolean).join(" · ")}
+                  title={todayPayload.routine.dayName}
+                  stats={buildTodayDayStats((effectiveDaySummary?.runnableExercises ?? []).map((exercise) => ({
+                    targetSetsMin: exercise.target_sets ?? null,
+                    targetSeconds: exercise.target_duration_seconds ?? null,
+                    primary_muscle: exercise.details?.primary_muscle ?? null,
+                    isCardio: toExerciseCountSummaryInput({
+                      measurement_type: exercise.details?.measurement_type ?? exercise.measurement_type ?? null,
+                      equipment: exercise.details?.equipment ?? null,
+                      movement_pattern: exercise.details?.movement_pattern ?? null,
+                      primary_muscle: exercise.details?.primary_muscle ?? null,
+                      kind: exercise.details?.kind ?? null,
+                      type: exercise.details?.type ?? null,
+                      tags: exercise.details?.tags ?? null,
+                      categories: exercise.details?.categories ?? null,
+                    }).isCardio,
+                  })))}
+                />
+              ) : null}
               {/* One "Workout in progress" card (Discard lives in its ⋯ menu), then the same compact list as the picker. */}
               <TodayInSessionCard
                 sessionId={todayPayload.inProgressSessionId}
@@ -882,6 +973,7 @@ export default async function TodayPage(
                   targets: exercise.goalLine,
                   targetSetsMin: exercise.target_sets ?? null,
                   targetSetsMax: exercise.target_sets ?? null,
+                  targetSeconds: exercise.target_duration_seconds ?? null,
                   primary_muscle: exercise.details?.primary_muscle ?? null,
                   equipment: exercise.details?.equipment ?? null,
                   movement_pattern: exercise.details?.movement_pattern ?? null,
@@ -932,6 +1024,7 @@ export default async function TodayPage(
               promoteExerciseAction={promoteExerciseAction}
               todayDate={todayReferenceDate}
               doneToday={completedTodayCount > 0 && !todayPayload.inProgressSessionId}
+              week={weekData}
             />
           )}
         </TodayOverviewContent>
