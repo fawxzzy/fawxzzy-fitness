@@ -27,6 +27,8 @@ import {
 } from "@/components/session/SetLoggerControls";
 import { describeLoggerChips, resolveLoggerLogPrefix } from "@/components/session/loggerChipCaption";
 import { formatLastTimeLine } from "@/components/session/lastTimeLine";
+import { WorkoutLogAllChip, WorkoutStepperBlock } from "@/components/session/WorkoutStepperBlock";
+import { usesBigSteppers } from "@/components/session/workoutStepping";
 import { appTokens } from "@/components/ui/app/tokens";
 import { MeasurementPanelV2, type MeasurementPanelAuxiliaryField } from "@/components/ui/measurements/MeasurementPanelV2";
 import { WorkoutEntrySection } from "@/components/ui/workout-entry/EntrySection";
@@ -1385,6 +1387,26 @@ export function SetLoggerCard({
     }
   }
 
+  const handleToggleWarmup = useCallback(() => {
+    const nextWarmup = !resolvedIsWarmup;
+    setIsWarmup(nextWarmup);
+    if (nextWarmup) {
+      setIsFailure(false);
+    }
+  }, [resolvedIsWarmup]);
+  const handleToggleFailure = useCallback(() => {
+    setIsFailure((current) => {
+      const nextValue = !current;
+      if (nextValue) {
+        setIsWarmup(false);
+      }
+      return nextValue;
+    });
+    if (!resolvedIsFailure) {
+      setReps("");
+    }
+  }, [resolvedIsFailure]);
+
   // One "Last time" line (wave 2, SIMPLIFY #3): what was lifted last time; a tap fills the fields with it. It replaces
   // the Use last / Resync / Clear last button. No last performance: no line.
   const lastTimeLine = targetHint.lastSuggestedValues
@@ -1492,13 +1514,7 @@ export function SetLoggerCard({
           pressed={resolvedIsWarmup}
           label="Warm-up"
           ariaLabel="Warm-up set"
-          onPress={() => {
-            const nextWarmup = !resolvedIsWarmup;
-            setIsWarmup(nextWarmup);
-            if (nextWarmup) {
-              setIsFailure(false);
-            }
-          }}
+          onPress={handleToggleWarmup}
         />
       ),
     };
@@ -1518,31 +1534,44 @@ export function SetLoggerCard({
             pressed={resolvedIsFailure}
             label="Failure"
             ariaLabel="Failure"
-            onPress={() => {
-              setIsFailure((current) => {
-                const nextValue = !current;
-                if (nextValue) {
-                  setIsWarmup(false);
-                }
-                return nextValue;
-              });
-              if (!resolvedIsFailure) {
-                setReps("");
-              }
-            }}
+            onPress={handleToggleFailure}
           />
         ),
       });
     }
 
     return fields;
-  }, [resolvedIsFailure, resolvedIsWarmup, showFailureToggle, showWarmupToggle]);
+  }, [handleToggleFailure, handleToggleWarmup, resolvedIsFailure, resolvedIsWarmup, showFailureToggle, showWarmupToggle]);
   // One plain line under the chips that says what the pressed chip does (loggerChipCaption.ts has the verified rules).
   // Nothing pressed: no line.
   const loggerChipCaption = describeLoggerChips({
     warmup: showWarmupToggle && resolvedIsWarmup,
     failure: resolvedIsFailure,
   });
+  // v6 workout entry (PR 8): reps and/or weight only gets the big steppers; any other metric mix keeps the classic panel.
+  const useBigSteppers = !showAllMeasurementInputs && usesBigSteppers(liveMeasurementMetrics);
+  // Log all N: the remaining planned sets, logged one after another at the values on screen. It stops at the first set
+  // that does not land (a bad value, a failed save) so one problem never repeats N times.
+  const logAllRemaining = Math.max(0, (targetSetsMax ?? targetSetsMin ?? 0) - sets.length);
+  const handleLogAllRemaining = useCallback(async () => {
+    for (let index = 0; index < logAllRemaining; index += 1) {
+      const before = latestSetsRef.current.length;
+      await handleLogSet();
+      if (latestSetsRef.current.length <= before) {
+        break;
+      }
+    }
+  }, [handleLogSet, logAllRemaining]);
+  const bigStepperChips = useBigSteppers ? (
+    <>
+      {measurementAuxiliaryFields.map((field) => (
+        <div key={field.title} className="min-w-0 flex-1">{field.renderInput?.({ inputClassName: "" })}</div>
+      ))}
+      {logAllRemaining > 1 ? (
+        <WorkoutLogAllChip count={logAllRemaining} inactive={isSaveDisabled} onPress={() => { void handleLogAllRemaining(); }} />
+      ) : null}
+    </>
+  ) : null;
   const persistCopilotFeedback = useCallback(async (
     nextSignal: SessionCopilotFeedbackSignal | null,
     nextNote: string,
@@ -1763,7 +1792,7 @@ export function SetLoggerCard({
             )}
           >
             <span className="min-w-0 flex-1 truncate">{lastTimeLine}</span>
-            <span aria-hidden="true" className="shrink-0 text-[12px] font-semibold text-[rgb(var(--accent))]">Fill</span>
+            <span aria-hidden="true" className="shrink-0 text-[12px] font-semibold text-[rgb(var(--accent))]">Tap to fill</span>
           </button>
         ) : null}
         <WorkoutEntrySection
@@ -1773,6 +1802,24 @@ export function SetLoggerCard({
           )}
           contentClassName="!space-y-0"
         >
+          {useBigSteppers ? (
+            <WorkoutStepperBlock
+              showReps={liveMeasurementMetrics.reps}
+              showWeight={liveMeasurementMetrics.weight}
+              reps={reps}
+              weight={weight}
+              weightUnit={selectedWeightUnit}
+              onRepsChange={setReps}
+              onWeightChange={setWeight}
+              equipment={exerciseEquipment}
+              chips={bigStepperChips}
+              caption={loggerChipCaption ? (
+                <p data-logger-chip-caption="true" className="ds-caption text-center text-[rgb(var(--ds-secondary-rgb))] [text-wrap:balance]">
+                  {loggerChipCaption}
+                </p>
+              ) : null}
+            />
+          ) : (
           <MeasurementPanelV2
             values={{
               reps,
@@ -1839,6 +1886,7 @@ export function SetLoggerCard({
             showInlineStepControls
             wrapHorizontalFields
           />
+          )}
         </WorkoutEntrySection>
 
         {attachedLoggerActionStrip}

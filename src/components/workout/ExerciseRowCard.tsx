@@ -28,6 +28,8 @@ export type ExerciseRowCardVisual = {
 };
 
 const EXERCISE_ROW_THUMB_SIZE = 56;
+/** The open workout exercise (v6 PR 8): a larger picture and a Title-size name. */
+const EXERCISE_FEATURED_THUMB_SIZE = 88;
 
 /** Check mark beside a finished exercise's title: success colour, a short pop and three soft glow pulses, still under reduced motion. */
 export function ExerciseDoneCheck() {
@@ -95,6 +97,7 @@ export function ExerciseRowCard({
   allowOverflow = false,
   titleAccessory,
   showAffordance = true,
+  featured = false,
   className,
 }: {
   exercise: ExerciseRowCardVisual;
@@ -128,6 +131,8 @@ export function ExerciseRowCard({
   titleAccessory?: ReactNode;
   /** Show the header chevron (default true). The live workout card hides it: the card itself is the expand target. */
   showAffordance?: boolean;
+  /** Focus treatment for the open workout exercise: 88 px art and a Title-size name. Off by default. */
+  featured?: boolean;
   className?: string;
 }) {
   const showNoTarget = targetValues.length === 0 && Boolean(noTargetLabel);
@@ -142,6 +147,7 @@ export function ExerciseRowCard({
     </div>
   ) : undefined;
 
+  const thumbSize = featured ? EXERCISE_FEATURED_THUMB_SIZE : EXERCISE_ROW_THUMB_SIZE;
   const hasSideColumn = showMedia || Boolean(trailing);
   // Side column: decorative thumbnail on top, controls at the bottom. The column itself lets taps fall through to
   // the stretched header button; only the controls take pointer events.
@@ -151,10 +157,10 @@ export function ExerciseRowCard({
         <span data-exercise-thumb-slot="true" className="block">
           <ExerciseThumb
             exercise={exercise}
-            size={EXERCISE_ROW_THUMB_SIZE}
+            size={thumbSize}
             intent="row-card"
             layout="inline"
-            sizes={`${EXERCISE_ROW_THUMB_SIZE}px`}
+            sizes={`${thumbSize}px`}
           />
         </span>
       ) : <span aria-hidden="true" />}
@@ -169,11 +175,11 @@ export function ExerciseRowCard({
       headingLevel={headingLevel}
       title={titleAccessory ? (
         <span data-exercise-title-line="true" className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0">{exercise.name}</span>
+          <span className={cn("min-w-0", featured ? "ds-title" : undefined)}>{exercise.name}</span>
           {completed ? <ExerciseDoneCheck /> : null}
           {titleAccessory}
         </span>
-      ) : completed ? <>{exercise.name}<ExerciseDoneCheck /></> : exercise.name}
+      ) : completed ? <>{exercise.name}<ExerciseDoneCheck /></> : featured ? <span data-exercise-featured-name="true" className="ds-title">{exercise.name}</span> : exercise.name}
       meta={metaItems.length > 0 ? <CardMeta items={metaItems} /> : undefined}
       chips={chips}
       details={details}
