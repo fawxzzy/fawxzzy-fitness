@@ -458,7 +458,7 @@ test("finish card data source: the live set counts of SessionExerciseFocus (queu
   assert.equal((focus.match(/liveProgressRef\.current/g) ?? []).length, 1, "written once, never read back by the logger");
   // The page reads it for the finish card; a session opened already completed falls back to the server rows.
   assert.match(page, /const liveProgressRef = useRef<SessionFinishedExercise\[\] \| null>\(null\)/);
-  assert.match(page, /buildSessionFinishedFacts\(\{ exercises: liveProgressRef\.current \?\? exercises, durationSeconds \}\)/);
+  assert.match(page, /toDoneExercises\(exercises, liveProgressRef\.current\)/);
   assert.match(page, /liveProgressRef=\{liveProgressRef\}/);
 });
 
