@@ -18,8 +18,8 @@ import {
   type WorkingWeightContext,
   type WorkingWeightDay,
   type WorkingWeightLinkedWorkout,
-  type WorkingWeightTemplateChange,
 } from "@/lib/new-working-weight";
+import { restoreLinkedSavedWorkouts, updateLinkedSavedWorkouts } from "@/lib/new-working-weight-templates";
 import { createLiveSessionMutationRepository } from "./actions-shared";
 
 type Supabase = Awaited<ReturnType<typeof supabaseServer>>;
@@ -356,42 +356,6 @@ export async function applyNewWorkingWeightAction(payload: {
   }
 }
 
-/** Saved workouts are changed only when the person said yes; each row moves only while it still holds the old weight. */
-async function updateLinkedSavedWorkouts(supabase: Supabase, userId: string, routineDayExerciseIds: string[], oldWeight: number | null, newWeight: number): Promise<WorkingWeightTemplateChange[]> {
-  if (routineDayExerciseIds.length === 0) {
-    return [];
-  }
-  const { data: rows } = await supabase
-    .from("routine_day_exercises")
-    .select("workout_plan_template_exercise_id")
-    .eq("user_id", userId)
-    .in("id", routineDayExerciseIds);
-  const templateExerciseIds = Array.from(new Set((rows ?? []).map((row) => row.workout_plan_template_exercise_id).filter((id): id is string => Boolean(id))));
-  const changes: WorkingWeightTemplateChange[] = [];
-  for (const templateExerciseId of templateExerciseIds) {
-    const { data: current } = await supabase
-      .from("workout_plan_template_exercises")
-      .select("target_weight")
-      .eq("id", templateExerciseId)
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (!current || current.target_weight === null || current.target_weight === newWeight || (oldWeight !== null && current.target_weight !== oldWeight)) {
-      continue;
-    }
-    const { data: updated } = await supabase
-      .from("workout_plan_template_exercises")
-      .update({ target_weight: newWeight, updated_at: new Date().toISOString() })
-      .eq("id", templateExerciseId)
-      .eq("user_id", userId)
-      .eq("target_weight", current.target_weight)
-      .select("id");
-    if ((updated?.length ?? 0) === 1) {
-      changes.push({ templateExerciseId, from: current.target_weight, to: newWeight });
-    }
-  }
-  return changes;
-}
-
 /** Puts every weight the change moved back, as long as nothing has edited it since (a later edit is never overwritten). */
 export async function undoNewWorkingWeightAction(payload: {
   sessionId: string;
@@ -422,14 +386,7 @@ export async function undoNewWorkingWeightAction(payload: {
       }
     }
 
-    for (const change of result.templateChanges) {
-      await supabase
-        .from("workout_plan_template_exercises")
-        .update({ target_weight: change.from, updated_at: new Date().toISOString() })
-        .eq("id", change.templateExerciseId)
-        .eq("user_id", context.userId)
-        .eq("target_weight", change.to);
-    }
+    await restoreLinkedSavedWorkouts(supabase, context.userId, result.templateChanges);
 
     if (result.sessionFrom) {
       await restoreTodayTarget(supabase, context, result.sessionFrom, result.newWeight);
