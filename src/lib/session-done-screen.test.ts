@@ -14,6 +14,7 @@ import {
   formatDoneDuration,
   pickCooldownStretches,
   sumWeightLifted,
+  toDoneExercises,
   type DoneExercise,
 } from "@/lib/session-done-screen";
 import { STRETCH_LIBRARY_SUMMARIES } from "@/lib/stretch-library-summaries";
@@ -143,4 +144,28 @@ test("recap text is a summary only and stays in plain words", () => {
   const text = buildRecapText({ headline: "Push, done.", numbers, muscleLabels: ["Chest", "Triceps"], newBests: buildNewBests({ exercises: [exercise({ sets: [{ weight: 200, reps: 5 }] })], priorBests: { "ex-1": 200 }, unit: "lbs" }) });
   assert.match(text, /^Push, done\.\n45 min time \| 12 sets \| 12,450 lb lifted \| \+13% vs last time\nWorked: Chest, Triceps\nBench Press: Best estimated max 233 lb, up 33 lb$/u);
   assert.doesNotMatch(text, BANNED);
+});
+
+test("toDoneExercises joins the plan with the live sets and falls back to the server sets", () => {
+  const item = {
+    id: "se-1",
+    exerciseId: "ex-1",
+    name: "Bench Press",
+    isSkipped: false,
+    routineDayExerciseId: "rde-1",
+    primary_muscle: "Chest",
+    quickLogTarget: { repsMin: 8, repsMax: 10, weightMin: 165, weightMax: 165 },
+    targetSetsMin: 3,
+    targetSetsMax: 3,
+    initialSets: [{ weight: 100, reps: 5, is_warmup: true }],
+  };
+  const live = toDoneExercises([item], [{ id: "se-1", isSkipped: false, sets: [{ weight: 165, reps: 10 }, { weight: 95, reps: 8, isWarmup: true }] }]);
+  assert.equal(live[0].sets.length, 2);
+  assert.equal(live[0].sets[1].isWarmup, true);
+  assert.equal(live[0].planWeight, 165);
+  assert.equal(live[0].plannedSets, 3);
+  assert.equal(live[0].goalReps, 8);
+  const server = toDoneExercises([item], null);
+  assert.deepEqual(server[0].sets, [{ weight: 100, reps: 5, isWarmup: true }]);
+  assert.equal(toDoneExercises([{ ...item, quickLogTarget: null }], null)[0].planWeight, null);
 });

@@ -583,7 +583,7 @@ export function SessionRowNote({ children }: { children: ReactNode }) {
  * What the finished card counts per exercise. `SessionExerciseFocus` keeps a live copy (set snapshots, including queued
  * sets) in a ref. `name` and `sets` feed the summary details (volume, top set, per-exercise lines).
  */
-export type SessionFinishedExercise = { loggedSetCount: number; isSkipped: boolean; name?: string; sets?: SessionSummarySet[] };
+export type SessionFinishedExercise = { loggedSetCount: number; isSkipped: boolean; id?: string; name?: string; sets?: SessionSummarySet[] };
 
 /** The summary details for the finished card from the live list (exercises without a name are left out of the lines). */
 export function buildSessionFinishedDetails(exercises: readonly SessionFinishedExercise[]): SessionSummaryDetails {

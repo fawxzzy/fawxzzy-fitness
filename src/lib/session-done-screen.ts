@@ -279,3 +279,48 @@ export function buildRecapText(args: {
 }
 
 export const DONE_SHARE_NOTE = "Shares the summary only. No feeds, no followers.";
+
+/** What the session screen holds for each exercise (a structural subset of SessionExerciseFocusItem). */
+export type DoneSourceExercise = {
+  id: string;
+  exerciseId: string;
+  name: string;
+  isSkipped: boolean;
+  routineDayExerciseId: string | null;
+  primary_muscle?: string | null;
+  quickLogTarget?: { repsMin?: number; repsMax?: number; weightMin?: number; weightMax?: number } | null;
+  targetSetsMin?: number | null;
+  targetSetsMax?: number | null;
+  progressionStepPolicy?: ProgressionStepPolicy | null;
+  initialSets: ReadonlyArray<{ weight: number | null; reps: number | null; is_warmup?: boolean | null }>;
+};
+
+/** The live list the logger keeps (queued sets included), matched to the exercises by id. */
+export type DoneLiveExercise = { id?: string; isSkipped: boolean; sets?: ReadonlyArray<{ weight: number | null; reps: number | null; isWarmup?: boolean }> };
+
+/** Joins the plan for each exercise with what was logged (live list first, the server's sets when there is no live list). */
+export function toDoneExercises(items: readonly DoneSourceExercise[], live: readonly DoneLiveExercise[] | null): DoneExercise[] {
+  const liveById = new Map<string, DoneLiveExercise>();
+  for (const entry of live ?? []) if (entry.id) liveById.set(entry.id, entry);
+  return items.map((item) => {
+    const entry = liveById.get(item.id);
+    const sets: DoneSet[] = entry?.sets
+      ? entry.sets.map((set) => ({ weight: set.weight, reps: set.reps, isWarmup: set.isWarmup === true }))
+      : item.initialSets.map((set) => ({ weight: set.weight, reps: set.reps, isWarmup: set.is_warmup === true }));
+    const target = item.quickLogTarget ?? null;
+    const planWeight = target ? (target.weightMax ?? target.weightMin ?? null) : null;
+    return {
+      sessionExerciseId: item.id,
+      exerciseId: item.exerciseId,
+      routineDayExerciseId: item.routineDayExerciseId,
+      name: item.name,
+      isSkipped: entry?.isSkipped ?? item.isSkipped,
+      muscle: { primary_muscle: item.primary_muscle ?? null },
+      sets,
+      planWeight: isPositive(planWeight) ? planWeight : null,
+      plannedSets: item.targetSetsMax ?? item.targetSetsMin ?? null,
+      goalReps: target ? (target.repsMin ?? target.repsMax ?? null) : null,
+      step: item.progressionStepPolicy ?? null,
+    };
+  });
+}

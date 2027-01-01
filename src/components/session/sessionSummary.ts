@@ -10,6 +10,8 @@ export type SessionSummarySet = {
   weight: number | null;
   reps: number | null;
   weightUnit: "lbs" | "kg" | null;
+  /** Warm-ups never count toward bests or next time. Absent = a working set. */
+  isWarmup?: boolean;
 };
 
 export type SessionSummaryExercise = {
@@ -37,9 +39,14 @@ export type SessionSummaryDetails = {
 
 /** Saved or queued set rows -> the fields the summary reads. */
 export function toSessionSummarySets(
-  sets: ReadonlyArray<{ weight: number | null; reps: number | null; weight_unit?: "lbs" | "kg" | null }> | null | undefined,
+  sets: ReadonlyArray<{ weight: number | null; reps: number | null; weight_unit?: "lbs" | "kg" | null; is_warmup?: boolean | null }> | null | undefined,
 ): SessionSummarySet[] {
-  return (sets ?? []).map((set) => ({ weight: set.weight, reps: set.reps, weightUnit: set.weight_unit ?? null }));
+  return (sets ?? []).map((set) => ({
+    weight: set.weight,
+    reps: set.reps,
+    weightUnit: set.weight_unit ?? null,
+    ...(set.is_warmup ? { isWarmup: true } : {}),
+  }));
 }
 
 function formatSetCount(count: number) {

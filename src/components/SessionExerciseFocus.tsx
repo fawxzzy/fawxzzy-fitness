@@ -594,6 +594,7 @@ export function SessionExerciseFocus({
         ?? rowClientStateBySessionExerciseId[exercise.id]?.loggedSetCount
         ?? exercise.loggedSetCount,
       isSkipped: rowClientStateBySessionExerciseId[exercise.id]?.isSkipped ?? exercise.isSkipped,
+      id: exercise.id,
       name: exercise.name,
       sets: toSessionSummarySets(setSnapshotsBySessionExerciseId[exercise.id] ?? exercise.initialSets),
     }));

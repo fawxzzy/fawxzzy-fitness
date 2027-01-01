@@ -617,6 +617,9 @@ export async function saveSessionAction(formData: FormData): Promise<ActionResul
   const sessionId = String(formData.get("sessionId") ?? "");
   const durationValue = String(formData.get("durationSeconds") ?? "").trim();
   const reportedDurationSeconds = durationValue ? Number(durationValue) : null;
+  // The done screen's note (v6 PR 10). Absent or blank leaves whatever note the workout already has.
+  const noteValue = formData.get("note");
+  const sessionNote = typeof noteValue === "string" ? noteValue.trim().slice(0, 1000) : "";
 
   if (!sessionId) {
     return { ok: false, error: "Missing session info" };
@@ -654,7 +657,7 @@ export async function saveSessionAction(formData: FormData): Promise<ActionResul
 
   const { error } = await supabase
     .from("sessions")
-    .update({ duration_seconds: durationSeconds, status: "completed" })
+    .update(sessionNote ? { duration_seconds: durationSeconds, status: "completed", notes: sessionNote } : { duration_seconds: durationSeconds, status: "completed" })
     .eq("id", sessionId)
     .eq("user_id", user.id);
 
