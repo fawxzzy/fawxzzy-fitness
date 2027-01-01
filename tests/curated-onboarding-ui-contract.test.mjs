@@ -59,7 +59,7 @@ test("curated user UI does not expose raw intake state or implementation-oriente
 
   assert.doesNotMatch(handoff, /JSON\.stringify|<pre|Saved intake snapshot|Intake status|Generation status/);
   assert.match(handoff, /CuratedInfoCard/);
-  assert.match(handoff, /SignatureMiniPipe/);
+  assert.match(readComponent("PlanRevealView.tsx"), /SignatureMiniPipe/);
 });
 
 test("curated questionnaire reuses app cards and accessible selectable controls", () => {
@@ -146,10 +146,13 @@ test("the retired six-step onboarding components stay deleted", () => {
 test("curated handoff shows every recommendation reason to the member", () => {
   const handoff = readComponent("GenerationHandoffStep.tsx");
 
-  assert.match(handoff, /visiblePlan\.adjustments/);
-  assert.match(handoff, /Why this routine changed/);
-  assert.match(handoff, /adjustment\.reason/);
-  assert.match(handoff, /data-curated-adjustments/);
+  const reveal = readComponent("PlanRevealView.tsx");
+
+  assert.match(handoff, /const visiblePlan = failure \? null : plan/);
+  assert.match(reveal, /plan\.adjustments/);
+  assert.match(reveal, /Why this routine changed/);
+  assert.match(reveal, /adjustment\.reason/);
+  assert.match(reveal, /data-curated-adjustments/);
 });
 
 test("curated handoff guards double submit, keeps blocked primary on Build manually, and never shows raw errors", () => {
@@ -190,4 +193,28 @@ test("curated questionnaire fields are 16px (no iOS focus zoom) and at least 44p
   // "Required" is a neutral chip tied to the field by aria-describedby; no red "Required - incomplete" line.
   assert.match(questionnaire, /<Chip tone="attention" id=\{errorId\}/);
   assert.doesNotMatch(questionnaire, /Required - incomplete|Required acknowledgment - incomplete/);
+});
+
+test("the building and reveal screens honour reduced motion, use the agreed copy and never show red text or the word split", () => {
+  const building = readComponent("PlanBuildingView.tsx");
+  const reveal = readComponent("PlanRevealView.tsx");
+  const handoff = readComponent("GenerationHandoffStep.tsx");
+  const shell = readComponent("CuratedOnboardingShell.tsx");
+
+  for (const source of [building, reveal, handoff]) assert.match(source, /useReducedMotion/);
+  assert.match(shell, /Start with this plan/);
+  assert.match(shell, /Change my answers/);
+  assert.match(reveal, /Try a different weekly layout/);
+  assert.match(reveal, /Why this plan/);
+  assert.match(building, /aria-live="polite"/);
+  // The layout chips must beat the unlayered global button rule in globals.css, or every chip looks the same.
+  assert.match(reveal, /!bg-ds-accent-fill/);
+  for (const source of [building, reveal]) {
+    assert.doesNotMatch(source, /text-red|--danger-rgb/);
+    const visible = source
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/className=|import |=>|const |function /.test(line))
+      .join("\n");
+    assert.doesNotMatch(visible, /\bsplit\b/i);
+  }
 });
