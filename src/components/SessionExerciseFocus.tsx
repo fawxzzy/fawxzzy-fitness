@@ -11,6 +11,8 @@ import { useRouter } from "next/navigation";
 import { appTokens } from "@/components/ui/app/tokens";
 import { useToast } from "@/components/ui/ToastProvider";
 import { SessionExerciseBlock } from "@/components/session/SessionExerciseBlock";
+import { WorkoutProgressHeader } from "@/components/session/WorkoutProgressHeader";
+import type { WorkoutProgressItem } from "@/components/session/workoutProgress";
 import {
   SessionExerciseRowCard,
   SessionHiddenRowCard,
@@ -1200,8 +1202,20 @@ export function SessionExerciseFocus({
     }
   }, [onSelectedExerciseIdChange, removeExerciseAction, removingExerciseIds, router, selectedExerciseId, sessionId, toast]);
 
+  // v6 PR 8: one progress segment per exercise, read from the same row state the list below uses.
+  const workoutProgressItems: WorkoutProgressItem[] = exercises.map((exercise) => {
+    const rowViewModel = rowViewModelBySessionExerciseId.get(exercise.id);
+    return {
+      id: exercise.id,
+      loggedSetCount: rowViewModel?.loggedSetCount ?? exercise.loggedSetCount,
+      targetSets: exercise.targetSetsMax ?? exercise.targetSetsMin ?? null,
+      isSkipped: rowViewModel?.isSkipped ?? exercise.isSkipped,
+    };
+  });
+
   return (
     <div className={appTokens.currentSessionFocusStack} data-row-interaction={contract.rowInteraction}>
+      <WorkoutProgressHeader items={workoutProgressItems} selectedExerciseId={selectedExerciseId} />
       {/* 8px between cards: each SessionExerciseBlock carries pb-2, the list adds nothing (a collapsing removed row
           leaves no gap behind). */}
       <ul className="flex flex-col">
