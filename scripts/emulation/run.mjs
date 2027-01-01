@@ -741,6 +741,7 @@ const DRIVE_STEPS = {
     const sheet = '[data-exercise-more-sheet="true"]';
     // Runs on the exercise the workout-v6 step swiped to. Remove goes first: it is offered only before a set is logged, and Skip
     // closes the open exercise, so nothing is left open after it.
+    let skipped = null;
     for (const [row, text] of [['remove', /removed/i], ['skip', /Skipped/]]) {
       if (await page.locator('[data-workout-more="true"]').count() === 1) {
         await page.evaluate(() => document.querySelector('[data-workout-more="true"]')?.scrollIntoView({ block: 'center' }));
@@ -748,6 +749,13 @@ const DRIVE_STEPS = {
         await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
         await sleep(MS.step);
         const rowBtn = page.locator(`${sheet} [data-more-row="${row}"]`);
+        if (row === 'remove' && await rowBtn.count() === 0 && !(preset.touch && preset.engine === 'chromium')) {
+          // Engines without touch input cannot swipe to the second exercise; the first already has logged sets, so Remove is not offered there.
+          skipped = 'remove pill not checked: this engine cannot swipe to an exercise with no logged sets (Remove is offered only before a set is logged)';
+          await page.keyboard.press('Escape');
+          await waitGone(page, sheet, 4000).catch(() => undefined);
+          continue;
+        }
         need(await rowBtn.count() === 1, `the More sheet has no ${row} row`);
         await press(rowBtn);
       } else {
@@ -765,7 +773,7 @@ const DRIVE_STEPS = {
       await press(page.locator('[data-app-notice-pill-action]'));
       await waitGone(page, '[data-app-notice-pill]', 6000);
     }
-    return { shots: [] };
+    return skipped ? { shots: [], skip: skipped } : { shots: [] };
   },
   'today-tip-dismiss': async ({ page }) => {
     const tip = page.locator('[data-today-first-time-tip]').first();

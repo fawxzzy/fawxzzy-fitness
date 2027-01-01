@@ -44,7 +44,7 @@ export const SCENARIO_PLAN = [
   { id: 'public:install', drive: [], browserOnly: true },
   { id: 'signed-in:today-default', drive: ['menu-open', 'running-pill-hidden'], currentRow: 'Today' },
   { id: 'signed-in:active-workout-session', drive: ['workout-header'] },
-  { id: 'signed-in:session-logger-strength-weight', drive: ['workout-v6-weight', 'workout-v6', 'session-pills', 'keyboard-open'] },
+  { id: 'signed-in:session-logger-strength-weight', drive: ['workout-v6-weight', 'workout-v6', 'keyboard-open', 'session-pills'] },
   { id: 'signed-in:routines-list-view', drive: ['menu-open', 'menu-keyboard', 'menu-tab-entry', 'menu-outside-tap', 'menu-reduced-motion', 'running-pill'], currentRow: 'Routines' },
   { id: 'signed-in:history-sessions-compact', drive: ['menu-open'], currentRow: 'History' },
   { id: 'signed-in:settings-default', drive: ['menu-open'], currentRow: 'Settings' },
