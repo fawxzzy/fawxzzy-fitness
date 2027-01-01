@@ -314,7 +314,7 @@ const SPLITS: Record<number, SplitDay[]> = {
 const STYLE_SPLITS: Partial<Record<PreferredStyle, Record<number, { reason: string; days: SplitDay[] }>>> = {
   "push-pull-legs": {
     3: {
-      reason: "A push/pull/legs split matches your preferred style.",
+      reason: "A push, pull and legs weekly layout matches your preferred style.",
       days: [
         { name: "Push", roles: ["horizontal-push", "vertical-push", "core", "cardio"] },
         { name: "Pull", roles: ["vertical-pull", "horizontal-pull", "hinge", "core"] },
@@ -324,7 +324,7 @@ const STYLE_SPLITS: Partial<Record<PreferredStyle, Record<number, { reason: stri
   },
   "upper-lower": {
     2: {
-      reason: "An upper/lower split matches your preferred style.",
+      reason: "An upper and lower weekly layout matches your preferred style.",
       days: [
         { name: "Upper", roles: ["horizontal-push", "vertical-pull", "vertical-push", "horizontal-pull", "core"] },
         { name: "Lower", roles: ["squat", "hinge", "lunge", "core", "cardio"] },
@@ -332,6 +332,35 @@ const STYLE_SPLITS: Partial<Record<PreferredStyle, Record<number, { reason: stri
     },
   },
 };
+
+/** The weekly layouts the member can tell apart on the reveal screen. */
+export type CuratedWeeklyLayout = "full-body" | "upper-lower" | "push-pull-legs";
+
+/** Reads the weekly layout off day names, so the label always describes the routine that is actually shown. */
+export function describeCuratedWeeklyLayout(days: ReadonlyArray<{ name: string }>): CuratedWeeklyLayout | null {
+  const names = days.map((day) => day.name.toLowerCase());
+  if (names.length === 0) return null;
+  if (names.every((name) => name.startsWith("full body"))) return "full-body";
+  const startsWithAny = (prefixes: string[]) => names.every((name) => prefixes.some((prefix) => name.startsWith(prefix)));
+  if (startsWithAny(["upper", "lower"])) return "upper-lower";
+  if (startsWithAny(["push", "pull", "legs"])) return "push-pull-legs";
+  return null;
+}
+
+/**
+ * The weekly layouts this planner can really build for a day count: the standard layout first, then every layout a
+ * stated plan style swaps in at that exact day count. One entry means there is nothing to choose between.
+ */
+export function listCuratedWeeklyLayouts(daysPerWeek: number): CuratedWeeklyLayout[] {
+  const layouts: CuratedWeeklyLayout[] = [];
+  const standard = SPLITS[daysPerWeek] ? describeCuratedWeeklyLayout(SPLITS[daysPerWeek]) : null;
+  if (standard) layouts.push(standard);
+  for (const bySplitDays of Object.values(STYLE_SPLITS)) {
+    const styled = bySplitDays?.[daysPerWeek] ? describeCuratedWeeklyLayout(bySplitDays[daysPerWeek].days) : null;
+    if (styled && !layouts.includes(styled)) layouts.push(styled);
+  }
+  return layouts;
+}
 
 const EQUIPMENT_LABELS: Record<EquipmentAccess, string> = {
   "full-gym": "a full gym",

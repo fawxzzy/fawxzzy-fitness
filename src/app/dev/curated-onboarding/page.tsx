@@ -11,7 +11,10 @@ import {
   CuratedOnboardingShell,
   type CuratedPreviewHandoff,
 } from "@/features/curated-onboarding/components/CuratedOnboardingShell";
-import type { CuratedWorkoutPlan } from "@/features/curated-onboarding/engine";
+import { generateCuratedWorkoutPlan, listCuratedWeeklyLayouts, type CuratedWeeklyLayout, type CuratedWorkoutPlan } from "@/features/curated-onboarding/engine";
+import { createCuratedParityFixture, deriveCuratedEngineData } from "@/features/curated-onboarding/questionnaire";
+import { applyCuratedLayoutChoice } from "@/features/curated-onboarding/reveal";
+import type { CuratedIntakeResponses, CuratedOnboardingData } from "@/features/curated-onboarding/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -25,40 +28,41 @@ export const metadata: Metadata = {
   },
 };
 
-const PREVIEW_PLAN: CuratedWorkoutPlan = {
-  version: 1,
-  planId: "dev-preview-plan",
-  name: "Upper / Lower",
-  rationale: ["3 days a week", "45 minute sessions", "Dumbbells and bodyweight"],
+// The fixtures use the real planner, not hand-written plans: the same answers go through `generateCuratedWorkoutPlan`, and
+// each weekly layout chip is the planner run again with the style answer swapped (applyCuratedLayoutChoice), which is
+// what the app asks the server for.
+const PREVIEW_RESPONSES: CuratedIntakeResponses = {
+  ...createCuratedParityFixture("limitations"),
+  warningSymptoms: ["none"],
+  trainingDaysPerWeek: "3",
+  nutritionDirection: "bulk",
+  nutritionHelp: ["protein", "meals", "grocery"],
+};
+
+function previewPlanFor(layout: CuratedWeeklyLayout | null): CuratedWorkoutPlan {
+  const base: CuratedOnboardingData = { ...deriveCuratedEngineData(PREVIEW_RESPONSES), intakeResponses: PREVIEW_RESPONSES };
+  return generateCuratedWorkoutPlan(applyCuratedLayoutChoice(base, layout));
+}
+
+const PREVIEW_PLAN: CuratedWorkoutPlan = previewPlanFor(null);
+const PREVIEW_LAYOUT_PLANS: Partial<Record<CuratedWeeklyLayout, CuratedWorkoutPlan>> = Object.fromEntries(
+  listCuratedWeeklyLayouts(PREVIEW_PLAN.daysPerWeek).map((layout) => [layout, previewPlanFor(layout)]),
+);
+// The same plan with one change the planner reports, to capture the "Why this routine changed" card.
+const PREVIEW_ADJUSTED_PLAN: CuratedWorkoutPlan = {
+  ...PREVIEW_PLAN,
   adjustments: [
-    { kind: "exercise-swapped", dayName: "Lower A", from: "Barbell Back Squat", to: "Goblet Squat", cause: "avoided-equipment", reason: "Swapped Barbell Back Squat for Goblet Squat because you have dumbbells only." },
-  ],
-  daysPerWeek: 3,
-  sessionLengthMinutes: 45,
-  progressionPlaybookId: "double_progression",
-  days: [
-    {
-      name: "Upper A",
-      exercises: [
-        { slug: "dumbbell-bench-press", name: "Dumbbell Bench Press", measurementType: "reps", targetSets: 3, targetRepsMin: 8, targetRepsMax: 12, progressionPlaybookId: "double_progression" },
-        { slug: "one-arm-dumbbell-row", name: "One-Arm Dumbbell Row", measurementType: "reps", targetSets: 3, targetRepsMin: 8, targetRepsMax: 12, progressionPlaybookId: "double_progression" },
-        { slug: "plank", name: "Plank", measurementType: "time", targetSets: 2, targetRepsMin: 1, targetRepsMax: 1, targetDurationSeconds: 60, progressionPlaybookId: "double_progression" },
-      ],
-    },
-    {
-      name: "Lower A",
-      exercises: [
-        { slug: "goblet-squat", name: "Goblet Squat", measurementType: "reps", targetSets: 3, targetRepsMin: 8, targetRepsMax: 12, progressionPlaybookId: "double_progression" },
-        { slug: "romanian-deadlift", name: "Dumbbell Romanian Deadlift", measurementType: "reps", targetSets: 3, targetRepsMin: 8, targetRepsMax: 12, progressionPlaybookId: "double_progression" },
-      ],
-    },
+    { kind: "exercise-swapped", dayName: PREVIEW_PLAN.days[0]?.name ?? "Day 1", from: "Barbell Back Squat", to: "Goblet Squat", cause: "avoided-equipment", reason: "Swapped Barbell Back Squat for Goblet Squat because you have dumbbells only." },
   ],
 };
 
 // `?handoff=<state>` opens the shell on the generation hand-off page with a fixed outcome (QA fixture; nothing is
 // generated or created). Unknown values are ignored and the normal first page opens.
 const PREVIEW_HANDOFFS: Record<string, CuratedPreviewHandoff> = {
-  ready: { status: "ready", plan: PREVIEW_PLAN, failure: null, notice: null },
+  ready: { status: "ready", plan: PREVIEW_PLAN, failure: null, notice: null, responses: PREVIEW_RESPONSES, layoutPlans: PREVIEW_LAYOUT_PLANS },
+  // The mock server answers after 2.4 s, so the building screen runs against real arrival of the plan, not a timer.
+  building: { status: "queued", plan: PREVIEW_PLAN, failure: null, notice: null, responses: PREVIEW_RESPONSES, layoutPlans: PREVIEW_LAYOUT_PLANS, resolveAfterMs: 2400 },
+  adjusted: { status: "ready", plan: PREVIEW_ADJUSTED_PLAN, failure: null, notice: null },
   notice: { status: "ready", plan: PREVIEW_PLAN, failure: null, notice: CURATED_PLAN_CHANGED_MESSAGE },
   "create-failed": { status: "ready", plan: PREVIEW_PLAN, failure: null, notice: CURATED_CREATE_FAILED_MESSAGE },
   working: { status: "queued", plan: null, failure: null, notice: null },

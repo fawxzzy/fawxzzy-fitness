@@ -1,9 +1,15 @@
+"use client";
+
+import { useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 import { Chip, type ChipTone } from "@/components/ui/Chip";
-import { SignatureInlineList, SignatureMiniPipe } from "@/components/ui/app/SignatureSeparator";
-import type { CuratedGenerationStatus } from "../types.ts";
-import type { CuratedWorkoutPlan } from "../engine.ts";
+import type { CuratedGenerationStatus, CuratedIntakeResponses } from "../types.ts";
+import type { CuratedWeeklyLayout, CuratedWorkoutPlan } from "../engine.ts";
 import { getCuratedHandoffPresentation, type CuratedHandoffFailure } from "../handoff.ts";
+import { countCompleteStages, getBuildStages, getRevealFoodNotes, getRevealLayoutChoices, nextShownStageCount } from "../reveal.ts";
 import { CuratedInfoCard } from "./CuratedOnboardingPrimitives";
+import { PlanBuildingView } from "./PlanBuildingView";
+import { PlanRevealView } from "./PlanRevealView";
 
 const BADGE_TONES: Record<"Working" | "Ready" | "Failed" | "Blocked", ChipTone> = {
   Working: "neutral",
@@ -13,18 +19,20 @@ const BADGE_TONES: Record<"Working" | "Ready" | "Failed" | "Blocked", ChipTone> 
   Blocked: "attention",
 };
 
-function formatExerciseTarget(exercise: CuratedWorkoutPlan["days"][number]["exercises"][number]) {
-  if (exercise.targetDurationSeconds) {
-    return `${exercise.targetSets}x${Math.round(exercise.targetDurationSeconds / 60)} min`;
-  }
-  return `${exercise.targetSets}x${exercise.targetRepsMin}-${exercise.targetRepsMax}`;
-}
+/** One check-list item pops per tick, so the list reads as work finishing even when the planner answers at once. */
+const STAGE_TICK_MS = 320;
+/** A short beat on the finished ring before the plan builds in. */
+const REVEAL_HOLD_MS = 420;
 
 export function GenerationHandoffStep({
   generationStatus,
   plan,
   failure,
   notice,
+  responses,
+  selectedLayout = null,
+  layoutBusy = false,
+  onChooseLayout,
 }: {
   generationStatus: CuratedGenerationStatus;
   plan: CuratedWorkoutPlan | null;
@@ -32,67 +40,65 @@ export function GenerationHandoffStep({
   failure: CuratedHandoffFailure | null;
   /** Recoverable problem from the last create attempt; the reviewed routine stays visible. */
   notice: string | null;
+  /** The saved answers, for the food notes. */
+  responses: CuratedIntakeResponses;
+  selectedLayout?: CuratedWeeklyLayout | null;
+  layoutBusy?: boolean;
+  onChooseLayout?: (layout: CuratedWeeklyLayout | null) => void;
 }) {
   const copy = getCuratedHandoffPresentation({ status: generationStatus, failure });
   const visiblePlan = failure ? null : plan;
+  const reduceMotion = Boolean(useReducedMotion());
+
+  // The check list is driven by what the app really has (the planner's plan and the ready status). The shown count
+  // only steps toward that real count, one item per tick, and never past it.
+  const stages = getBuildStages({ status: generationStatus, plan: visiblePlan });
+  const realCount = countCompleteStages(stages);
+  const allDone = realCount >= stages.length;
+  // Opening on a finished plan (for example the plan changed after a create attempt) skips the building screen.
+  const [shown, setShown] = useState(() => (allDone ? stages.length : 0));
+  const [revealed, setRevealed] = useState(allDone);
+
+  useEffect(() => {
+    if (shown === realCount) return undefined;
+    const timer = setTimeout(() => setShown((current) => nextShownStageCount(current, realCount, reduceMotion)), reduceMotion ? 0 : STAGE_TICK_MS);
+    return () => clearTimeout(timer);
+  }, [reduceMotion, realCount, shown]);
+
+  useEffect(() => {
+    if (revealed || !allDone || shown < stages.length) return undefined;
+    const timer = setTimeout(() => setRevealed(true), reduceMotion ? 0 : REVEAL_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [allDone, reduceMotion, revealed, shown, stages.length]);
+
+  const showReveal = Boolean(visiblePlan) && revealed;
+  const showBuilding = !failure && !showReveal;
 
   return (
     <div className="space-y-3">
-      <CuratedInfoCard tone={copy.tone} compact>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-[rgb(var(--text-primary))]">{copy.title}</p>
-          <Chip tone={BADGE_TONES[copy.badge]} className="shrink-0">
-            {copy.badge}
-          </Chip>
-        </div>
-        <p className="mt-1 text-xs leading-5 text-[rgb(var(--text-muted)/0.92)]">{copy.body}</p>
-      </CuratedInfoCard>
+      {showBuilding ? <PlanBuildingView stages={stages} shown={shown} /> : null}
 
-      {visiblePlan ? (
-        <div className="space-y-3">
-          <CuratedInfoCard compact>
-            <SignatureInlineList
-              separator="pipe"
-              items={visiblePlan.rationale}
-              className="text-[11px] font-medium leading-5 text-[rgb(var(--text-secondary)/0.92)]"
-            />
-          </CuratedInfoCard>
+      {showReveal && visiblePlan ? (
+        <PlanRevealView
+          plan={visiblePlan}
+          foodNotes={getRevealFoodNotes(responses)}
+          layoutChoices={getRevealLayoutChoices(visiblePlan)}
+          selectedLayout={selectedLayout}
+          layoutBusy={layoutBusy}
+          onChooseLayout={onChooseLayout ?? (() => undefined)}
+        />
+      ) : null}
 
-          {visiblePlan.adjustments.length > 0 ? (
-            <CuratedInfoCard compact tone="accent" data-curated-adjustments="true">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[rgb(var(--accent)/0.94)]">
-                Why this routine changed
-              </p>
-              <ul className="mt-1.5 space-y-1.5">
-                {visiblePlan.adjustments.map((adjustment, index) => (
-                  <li
-                    key={`${adjustment.kind}-${index}`}
-                    className="text-xs leading-5 text-[rgb(var(--text-secondary)/0.94)]"
-                  >
-                    {adjustment.reason}
-                  </li>
-                ))}
-              </ul>
-            </CuratedInfoCard>
-          ) : null}
-
-          {visiblePlan.days.map((day) => (
-            <CuratedInfoCard key={day.name} className="space-y-2.5">
-              <p className="border-b border-[rgb(var(--accent)/0.35)] pb-1 text-sm font-semibold text-[rgb(var(--accent)/0.96)]">
-                {day.name}
-              </p>
-              <div className="space-y-2">
-                {day.exercises.map((exercise) => (
-                  <div key={exercise.slug} className="flex min-w-0 items-center gap-2 text-xs leading-5">
-                    <span className="min-w-0 flex-1 text-[rgb(var(--text-primary)/0.94)]">{exercise.name}</span>
-                    <SignatureMiniPipe />
-                    <span className="shrink-0 font-semibold text-[rgb(var(--text-secondary)/0.92)]">{formatExerciseTarget(exercise)}</span>
-                  </div>
-                ))}
-              </div>
-            </CuratedInfoCard>
-          ))}
-        </div>
+      {failure ? (
+        <CuratedInfoCard tone={copy.tone} compact>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-[rgb(var(--text-primary))]">{copy.title}</p>
+            <Chip tone={BADGE_TONES[copy.badge]} className="shrink-0">
+              {copy.badge}
+            </Chip>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-[rgb(var(--text-muted)/0.92)]">{copy.body}</p>
+        </CuratedInfoCard>
       ) : null}
 
       {failure && failure.code !== "safety-clearance-required" ? (
