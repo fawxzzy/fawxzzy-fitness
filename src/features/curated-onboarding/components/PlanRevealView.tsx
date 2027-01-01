@@ -51,8 +51,9 @@ export type PlanRevealViewProps = {
   onChooseLayout: (layout: CuratedWeeklyLayout | null) => void;
 };
 
+/** The `!` marks beat the unlayered global `button` rule in globals.css, which otherwise paints every chip the same dark surface. */
 function chipClassName(on: boolean) {
-  return `inline-flex min-h-ds-target items-center rounded-ds-pill px-4 text-ds-callout font-semibold transition-colors duration-ds-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-accent-text/50 disabled:opacity-60 ${on ? "bg-ds-accent-fill text-ds-ink" : "bg-ds-s2 text-ds-secondary"}`;
+  return `inline-flex min-h-ds-target items-center rounded-ds-pill px-4 text-ds-callout font-semibold transition-colors duration-ds-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-accent-text/50 disabled:opacity-60 ${on ? "!border-transparent !bg-ds-accent-fill !text-ds-ink" : "!border-transparent !bg-ds-s2 !text-ds-secondary"}`;
 }
 
 /**

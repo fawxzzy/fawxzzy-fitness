@@ -408,6 +408,8 @@ const DRIVE_STEPS = {
     need(changed, `the plan did not change after choosing "${wanted}" (still "${before}")`);
     await sleep(MS.settle);
     need(await page.evaluate(() => document.querySelector('[data-layout-choice][aria-pressed="true"]')?.textContent?.trim()) === wanted?.trim(), 'the chosen chip is not the pressed one');
+    const bgs = await page.evaluate(() => { const bg = (el) => (el ? getComputedStyle(el).backgroundColor : null); return { on: bg(document.querySelector('[data-layout-choice][aria-pressed="true"]')), off: bg(document.querySelector('[data-layout-choice][aria-pressed="false"]')) }; });
+    need(bgs.on && bgs.off && bgs.on !== bgs.off, `the pressed layout chip looks the same as an unpressed one (${bgs.on} vs ${bgs.off})`);
     return { shots: ['different-weekly-layout'] };
   },
   'plan-start': async ({ page }) => {
