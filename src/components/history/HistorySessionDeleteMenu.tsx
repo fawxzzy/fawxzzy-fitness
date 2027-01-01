@@ -1,81 +1,78 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ConfirmDestructiveModal } from "@/components/ui/ConfirmDestructiveModal";
 import { Menu } from "@/components/ui/Menu";
-import { useToast } from "@/components/ui/ToastProvider";
+import { UNDO_PILL_DURATION_MS, useToast } from "@/components/ui/ToastProvider";
 import { friendlyActionError } from "@/lib/action-error-copy";
-import { isRedirectError } from "@/lib/next-navigation-errors";
+import { haptic } from "@/lib/haptics";
+import { pendingWorkoutDeletes, WORKOUT_DELETE_UNDO_WINDOW_MS, type WorkoutDeleteResult } from "@/lib/pending-workout-deletes";
+
+// The pill and the held-back delete share one window, so the Undo button is there for exactly as long as Undo works.
+const UNDO_WINDOW_MS = Math.min(UNDO_PILL_DURATION_MS, WORKOUT_DELETE_UNDO_WINDOW_MS);
 
 /**
- * Session detail kebab (DESIGN #7): Delete leaves the bottom dock (where a red Delete sat beside Edit) for the shared
- * Menu in the header, and the confirm button says "Delete" (the title and the session name already say what; a longer label wrapped at 320). Same submit rules as
- * ConfirmedServerFormButton: the action runs as a form action (so its redirect to /history navigates), a double tap
- * on the confirm submits once, and a failure closes the dialog, shows the in-flow notice and refreshes the screen.
+ * Session detail kebab (DESIGN #7): "Delete workout" is a red, instant Delete (v6 PR 11: Undo replaces the confirm, like
+ * deleting a set). The workout leaves the History lists at once, the screen goes back to History, an Undo pill shows
+ * for the window, and only after it does the real delete run (`commitAction`, which answers instead of redirecting).
+ * A failure shows the workout again with an error notice. Closing the tab inside the window keeps the workout.
  */
 export function HistorySessionDeleteMenu({
   sessionId,
-  action,
-  onBeforeSubmit,
+  commitAction,
+  onBeforeCommit,
   sessionName,
-  title,
-  consequence,
   failureMessage,
   disabled = false,
+  backHref = "/history",
+  undoWindowMs = UNDO_WINDOW_MS,
 }: {
   sessionId: string;
-  action: (formData: FormData) => unknown | Promise<unknown>;
-  onBeforeSubmit?: () => void;
-  /** The session as named in the confirm ("Day 5"); also used in the menu label. */
+  /** The real delete, run after the Undo window. */
+  commitAction: (sessionId: string) => Promise<WorkoutDeleteResult>;
+  /** Runs right before the real delete (not on Undo), e.g. to mark local pins whose source workout is gone. */
+  onBeforeCommit?: () => void;
+  /** The session as named in the menu label ("Day 5"). */
   sessionName: string;
-  title: string;
-  consequence: string;
   failureMessage: string;
   disabled?: boolean;
+  backHref?: string;
+  /** Undo window in ms (tests shorten it). */
+  undoWindowMs?: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const submittingRef = useRef(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const formRef = useRef<HTMLFormElement | null>(null);
   const toast = useToast();
   const router = useRouter();
 
-  const fail = (message: string) => {
-    setOpen(false);
-    toast.error(message);
-    router.refresh();
+  const startDelete = () => {
+    if (pendingWorkoutDeletes.isWaiting(sessionId)) return;
+    haptic("warn");
+    pendingWorkoutDeletes.schedule({
+      sessionId,
+      windowMs: undoWindowMs,
+      commit: async () => {
+        onBeforeCommit?.();
+        return commitAction(sessionId);
+      },
+      onFailure: (error) => {
+        haptic("warn");
+        toast.error(error ? friendlyActionError(error, failureMessage, { refreshes: true }) : failureMessage);
+        router.refresh();
+      },
+    });
+    toast.info("Workout deleted.", {
+      durationMs: undoWindowMs,
+      pill: true,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (pendingWorkoutDeletes.undo(sessionId)) router.refresh();
+        },
+      },
+    });
+    router.push(backHref);
   };
 
   return (
-    <form
-      ref={formRef}
-      data-history-session-actions="true"
-      action={async (formData) => {
-        setIsLoading(true);
-        try {
-          const result = await action(formData);
-          if (typeof result === "object" && result !== null && "ok" in result) {
-            const typed = result as { ok?: unknown; error?: unknown };
-            if (typed.ok === false) {
-              const error = typeof typed.error === "string" ? typed.error.trim() : "";
-              fail(friendlyActionError(error, failureMessage, { refreshes: true }));
-              return;
-            }
-            if (typed.ok) setOpen(false);
-          }
-        } catch (error) {
-          if (isRedirectError(error)) throw error;
-          fail(failureMessage);
-        } finally {
-          submittingRef.current = false;
-          setIsSubmitting(false);
-          setIsLoading(false);
-        }
-      }}
-    >
-      <input type="hidden" name="sessionId" value={sessionId} />
+    <div data-history-session-actions="true">
       <Menu
         label={`Actions for ${sessionName}`}
         minWidth={176}
@@ -83,26 +80,10 @@ export function HistorySessionDeleteMenu({
           id: "delete-session",
           label: "Delete workout",
           tone: "danger",
-          disabled: disabled || isLoading || isSubmitting,
-          onSelect: () => setOpen(true),
+          disabled,
+          onSelect: startDelete,
         }]}
       />
-      <ConfirmDestructiveModal
-        open={open}
-        title={title}
-        consequenceText={consequence}
-        confirmLabel="Delete"
-        isLoading={isLoading || isSubmitting}
-        confirmVariant="destructive"
-        onCancel={() => setOpen(false)}
-        onConfirm={() => {
-          if (submittingRef.current || !formRef.current) return;
-          submittingRef.current = true;
-          setIsSubmitting(true);
-          onBeforeSubmit?.();
-          formRef.current.requestSubmit();
-        }}
-      />
-    </form>
+    </div>
   );
 }

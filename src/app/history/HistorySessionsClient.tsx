@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type ExerciseTagGroup } from "@/components/ExerciseTagFilterControl";
 import { HistoryTitleControlShell } from "@/components/history/HistoryShared";
 import { HistoryFilterBar, type HistoryActiveFilterChip, type HistoryFilterGroup } from "@/components/history/HistoryFilterBar";
@@ -21,6 +21,7 @@ import { formatDateShort } from "@/lib/formatting";
 import { WeeklyProgressSurface } from "@/components/history/WeeklyProgressSurface";
 import type { HistoryScopeSummary } from "@/lib/history-scope-summary";
 import { buildSessionMetricTagGroup, buildSessionMetricTagValues } from "@/lib/history-metric-filters";
+import { pendingWorkoutDeletes } from "@/lib/pending-workout-deletes";
 import { rememberHistorySessionSummaries } from "@/lib/history-session-summary-cache";
 import {
   createDefaultExerciseInfoFilterState,
@@ -702,13 +703,22 @@ export function HistorySessionsClient({
     }
   }, [selectableDayKeys, selectedDayKey]);
 
+  // A workout deleted with Undo (v6 PR 11) leaves the list at once; the server delete runs after the Undo window.
+  const pendingDeletedIds = useSyncExternalStore(
+    pendingWorkoutDeletes.subscribe,
+    pendingWorkoutDeletes.getSnapshot,
+    pendingWorkoutDeletes.getSnapshot,
+  );
   const filteredSessions = useMemo(() => {
+    const visible = pendingDeletedIds.size > 0
+      ? monthFilteredSessions.filter((session) => !pendingDeletedIds.has(session.id))
+      : monthFilteredSessions;
     if (!effectiveSelectedDayKey) {
-      return monthFilteredSessions;
+      return visible;
     }
 
-    return monthFilteredSessions.filter((session) => scopedSessionDayKeysById.get(session.id) === effectiveSelectedDayKey);
-  }, [effectiveSelectedDayKey, monthFilteredSessions, scopedSessionDayKeysById]);
+    return visible.filter((session) => scopedSessionDayKeysById.get(session.id) === effectiveSelectedDayKey);
+  }, [effectiveSelectedDayKey, monthFilteredSessions, pendingDeletedIds, scopedSessionDayKeysById]);
 
   const sessionWeekStarts = useMemo(
     () => new Map(filteredSessions.map((session) => [session.id, getWeeklyProgressWeekStart(session.startedAt, scopedWeeklyProgress.timezone)])),

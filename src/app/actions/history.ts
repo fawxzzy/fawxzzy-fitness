@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { isRedirectError } from "@/lib/next-navigation-errors";
 import { getExerciseIdsForSessionExercises, recomputeExerciseStatsForExercises, recomputeExerciseStatsForSessionExercises } from "@/lib/exercise-stats";
 import { resolveCanonicalExercise } from "@/lib/exercise-resolution";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -17,10 +17,9 @@ type ActionResult = {
   error?: string;
 };
 
-export async function deleteCompletedSessionAction(formData: FormData) {
+async function deleteCompletedSessionById(sessionId: string) {
   const user = await requireUser();
   const supabase = await supabaseServer();
-  const sessionId = String(formData.get("sessionId") ?? "").trim();
 
   if (!sessionId) {
     throw new Error("Missing session ID");
@@ -56,7 +55,21 @@ export async function deleteCompletedSessionAction(formData: FormData) {
   revalidatePath("/today");
   revalidatePath("/routines");
   revalidateHistoryViews();
-  redirect("/history");
+}
+
+/**
+ * Delete with Undo (v6 PR 11): the same delete, run after the Undo window, so it answers instead of redirecting (the
+ * screen already went back to History when the person tapped Delete). A failure comes back as `ok: false`.
+ */
+export async function deleteCompletedSessionWithUndoAction(sessionId: string): Promise<ActionResult> {
+  try {
+    await deleteCompletedSessionById(String(sessionId ?? "").trim());
+    return { ok: true };
+  } catch (error) {
+    // A signed-out person is redirected to sign in: that is not a delete failure.
+    if (isRedirectError(error)) throw error;
+    return { ok: false, error: error instanceof Error ? error.message : "Could not delete this workout." };
+  }
 }
 
 export async function updateLogMetaAction(payload: { logId: string; dayNameOverride: string; notes: string }): Promise<ActionResult> {

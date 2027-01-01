@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   addLogExerciseSetAction,
-  deleteCompletedSessionAction,
+  deleteCompletedSessionWithUndoAction,
   deleteLogExerciseAction,
   deleteLogExerciseSetAction,
   updateLogExerciseNotesAction,
@@ -1157,7 +1157,6 @@ export function LogAuditClient({
     exerciseCount: exercises.length,
   });
   const deleteSessionName = deleteCopy.name;
-  const deleteSessionConsequence = deleteCopy.consequence;
 
   const actionsNode = useMemo(() => {
     if (isEditing) {
@@ -1313,12 +1312,9 @@ export function LogAuditClient({
             trailing={isEditing ? undefined : (
               <HistorySessionDeleteMenu
                 sessionId={logId}
-                action={deleteCompletedSessionAction}
-                onBeforeSubmit={() => markProgressionAppliedPinsSourceDeletedInStorage(logId)}
+                commitAction={deleteCompletedSessionWithUndoAction}
+                onBeforeCommit={() => markProgressionAppliedPinsSourceDeletedInStorage(logId)}
                 sessionName={deleteSessionName}
-                // Named confirm (History review item 3): the title is the session and the line says what goes with it.
-                title={deleteCopy.title}
-                consequence={deleteSessionConsequence}
                 failureMessage="Could not delete this workout. Try again."
               />
             )}

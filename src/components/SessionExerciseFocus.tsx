@@ -1164,6 +1164,7 @@ export function SessionExerciseFocus({
           // v6 PR 8: "Skip for today" offers Undo (a skip is a reversible toggle, so Undo is the opposite toggle).
           toast.info("Skipped for today.", {
             durationMs: 5000,
+            pill: true,
             action: {
               label: "Undo",
               onClick: () => {

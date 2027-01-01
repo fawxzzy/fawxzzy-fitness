@@ -33,6 +33,7 @@ import { WorkoutEntrySection } from "@/components/ui/workout-entry/EntrySection"
 import { WorkoutSetList } from "@/components/session/WorkoutSetList";
 import { buildSetListRows, formatRepsWeightTarget } from "@/components/session/setListRows";
 import { createDeferredCommitQueue } from "@/components/session/deferredCommit";
+import { haptic } from "@/lib/haptics";
 import { useWorkoutSetFeel } from "@/components/session/workoutSetFeelContext";
 import { useWorkoutDock } from "@/components/session/workoutDock";
 import { tapFeedbackClass } from "@/components/ui/interactionClasses";
@@ -1411,8 +1412,10 @@ export function SetLoggerCard({
       setPendingDeleteIds((current) => current.filter((item) => item !== stableId));
       void handleDeleteSetRef.current(target);
     }, UNDO_DELETE_WINDOW_MS);
+    haptic("warn");
     toast.info(target.is_warmup ? "Warm-up deleted." : `${noun} ${displayNumber} deleted.`, {
       durationMs: UNDO_DELETE_WINDOW_MS,
+      pill: true,
       action: {
         label: "Undo",
         onClick: () => {

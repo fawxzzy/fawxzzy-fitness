@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ToastMessageCard } from "@/components/ui/ToastMessageCard";
+import { ToastPill } from "@/components/ui/ToastPill";
 
 type ToastTone = "info" | "success" | "warning" | "error";
 
@@ -40,6 +41,11 @@ export type ToastOptions = {
    * pathname changes, so it never follows the person onto another tab.
    */
   dismissOnRouteChange?: boolean;
+  /**
+   * An Undo pill (v6 PR 11): a separate top-centre stack, one at a time, that bypasses the sheet / flow / dock slots so
+   * it is always in the same place. Used for actions that commit after a window (default `UNDO_PILL_DURATION_MS`).
+   */
+  pill?: boolean;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -89,6 +95,8 @@ export const ERROR_TOAST_DURATION_MS = 6000;
 // Above-dock notices: one at a time, gone after about 4 s; errors stay until dismissed or the next action.
 export const DOCK_NOTICE_DURATION_MS = 4000;
 const MAX_TOASTS = 3;
+// How long an Undo pill stays (and so how long the action it undoes is held back before it commits).
+export const UNDO_PILL_DURATION_MS = 6000;
 // A tap on one of these (outside the notice) is "the next action" that clears an above-dock error. Fields (text inputs,
 // selects, textareas, their labels) are not: tapping a field to fix what the error names must leave the error up until
 // the person dismisses it or submits again (Log set, any button).
@@ -101,6 +109,7 @@ function isDockOverlaySlot(slot: HTMLElement | null) {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [pill, setPill] = useState<ToastItem | null>(null);
   const [flowSlot, setFlowSlotState] = useState<HTMLElement | null>(null);
   // push() reads the slot synchronously (one-at-a-time and the timers depend on it), so keep it in a ref too.
   const flowSlotRef = useRef<HTMLElement | null>(null);
@@ -142,6 +151,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       exitTimersRef.current.delete(id);
     }
     setToasts((current) => current.filter((toast) => toast.id !== id));
+    setPill((current) => (current && current.id === id ? null : current));
   }, []);
 
   const dismiss = useCallback((id: string) => {
@@ -159,6 +169,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
 
     setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, isExiting: true } : toast)));
+    setPill((current) => (current && current.id === id ? { ...current, isExiting: true } : current));
     const exitTimer = window.setTimeout(() => remove(id), EXIT_ANIMATION_MS);
     exitTimersRef.current.set(id, exitTimer);
   }, [remove]);
@@ -188,6 +199,28 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     if (pendingExit) {
       window.clearTimeout(pendingExit);
       exitTimersRef.current.delete(id);
+    }
+    if (options?.pill) {
+      // One pill at a time: a new one replaces the one showing (its timers go with it). Other notices are untouched.
+      setPill((current) => {
+        if (current && current.id !== id) {
+          const oldDismiss = dismissTimersRef.current.get(current.id);
+          if (oldDismiss) window.clearTimeout(oldDismiss);
+          dismissTimersRef.current.delete(current.id);
+          const oldExit = exitTimersRef.current.get(current.id);
+          if (oldExit) window.clearTimeout(oldExit);
+          exitTimersRef.current.delete(current.id);
+        }
+        return nextToast;
+      });
+      if (options.persistent) {
+        const existing = dismissTimersRef.current.get(id);
+        if (existing) window.clearTimeout(existing);
+        dismissTimersRef.current.delete(id);
+        return;
+      }
+      scheduleDismiss(id, options.durationMs ?? UNDO_PILL_DURATION_MS);
+      return;
     }
     if (isDockOverlaySlot(flowSlotRef.current)) {
       // One notice at a time: the new one replaces whatever is showing (an error included: this is the next action).
@@ -341,6 +374,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             flowSlot,
           )
           : null}
+        {/* Undo pill (v6 PR 11): top-centre, above every layer incl. sheets (z 120), one at a time. */}
+        <div
+          data-app-notice-pill-stack="true"
+          className="pointer-events-none fixed inset-x-0 top-[calc(var(--app-safe-top,0px)+0.5rem)] z-[130] flex justify-center px-[var(--app-notice-inset-x)]"
+        >
+          {pill ? (
+            <ToastPill
+              key={pill.id}
+              message={pill.message}
+              action={pill.action ? { label: pill.action.label } : undefined}
+              onAction={pill.action ? () => {
+                pill.action?.onClick();
+                dismiss(pill.id);
+              } : undefined}
+              onDismiss={() => dismiss(pill.id)}
+              isExiting={pill.isExiting}
+            />
+          ) : null}
+        </div>
         {/* Notice stack (DESIGN-CONTRACT C16): anchored top-right just under the screen's header row via the shared
             --app-notice-top / --app-notice-inset-x variables (MobileScreenShell keeps --app-notice-top in sync with
             the real header). Cards shrink-wrap to their text and grow leftward up to the full gutter-to-gutter width. */}

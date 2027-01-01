@@ -1,50 +1,51 @@
 import "./dom-env.ts";
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppProviders, createRouterSpy } from "./providers.tsx";
 import { HistorySessionDeleteMenu } from "../../src/components/history/HistorySessionDeleteMenu.tsx";
+import { pendingWorkoutDeletes } from "../../src/lib/pending-workout-deletes.ts";
 import { buildHistorySessionDeleteCopy } from "../../src/lib/history-session-delete-copy.ts";
 
-// History review item 3 (2026-11-23): the session-delete confirm names the day ("Delete Day 5?"), says what goes with
-// it, and a double tap on the confirm button submits exactly once. DESIGN #7 (2026-11-26): Delete lives in the header
-// kebab and the confirm button says "Delete" (320px fit). Same props as LogAuditClient's header menu.
+// v6 PR 11 (2027-01-01): Delete workout is a red instant Delete with an Undo pill, no confirm (it replaced the named
+// confirm of History review item 3 / DESIGN #7). The workout leaves the lists at once, the screen goes back to History,
+// and the real delete runs only after the Undo window. Each test uses its own session id: the pending store is module-wide.
 
-// React builds `new FormData(form)` for form actions; Node's own FormData rejects a jsdom form, so use jsdom's here.
-Object.defineProperty(globalThis, "FormData", { value: window.FormData, configurable: true, writable: true });
+const FAILURE = "Could not delete this session. Try again.";
+const WINDOW_MS = 120;
 
 afterEach(() => {
   cleanup();
 });
 
-const FAILURE = "Could not delete this session. Try again.";
-
-function renderSessionDelete(action: (formData: FormData) => Promise<unknown>) {
+function renderSessionDelete(sessionId: string, commit: (sessionId: string) => Promise<{ ok: boolean; error?: string }>) {
   const { router, calls } = createRouterSpy();
-  const submitted: FormData[] = [];
+  const events: string[] = [];
   const copy = buildHistorySessionDeleteCopy({ dayTitle: "Day 5", dayName: "Legs", dateLabel: "Nov 21", exerciseCount: 4 });
   render(
-    <AppProviders router={router} pathname="/history/log-5">
+    <AppProviders router={router} pathname={`/history/${sessionId}`}>
       <HistorySessionDeleteMenu
-        sessionId="log-5"
-        action={async (formData: FormData) => {
-          submitted.push(formData);
-          return action(formData);
+        sessionId={sessionId}
+        commitAction={async (id) => {
+          events.push(`commit:${id}`);
+          return commit(id);
         }}
+        onBeforeCommit={() => events.push("before")}
         sessionName={copy.name}
-        title={copy.title}
-        consequence={copy.consequence}
         failureMessage={FAILURE}
+        undoWindowMs={WINDOW_MS}
       />
     </AppProviders>,
   );
-  return { submitted, calls };
+  return { events, calls };
 }
 
-function openDeleteConfirm() {
+function tapDelete() {
   fireEvent.click(screen.getByRole("button", { name: "Actions for Day 5" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Delete workout" }));
 }
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("delete copy names the session and counts what goes with it", () => {
   assert.deepEqual(buildHistorySessionDeleteCopy({ dayTitle: "Day 5", dateLabel: "Nov 21", exerciseCount: 4 }), {
@@ -57,44 +58,49 @@ test("delete copy names the session and counts what goes with it", () => {
   assert.equal(buildHistorySessionDeleteCopy({ exerciseCount: 0 }).title, "Delete this workout?");
 });
 
-test("History session delete: the confirm names the day, states the consequence, and a double tap submits once", async () => {
-  let resolveAction: (value: unknown) => void = () => {};
-  const { submitted } = renderSessionDelete(() => new Promise((resolve) => {
-    resolveAction = resolve;
-  }));
+test("History session delete: one tap hides the workout, goes to History, shows the Undo pill and commits nothing yet", async () => {
+  const { events, calls } = renderSessionDelete("log-a", async () => ({ ok: true }));
 
-  openDeleteConfirm();
-  const dialog = await screen.findByRole("dialog");
-  assert.ok(within(dialog).getByText("Delete Day 5?"), "the title names the day");
-  assert.ok(within(dialog).getByText("Removes the Nov 21 workout and its 4 exercises. This cannot be undone."));
+  tapDelete();
 
-  const confirm = within(dialog).getByRole("button", { name: "Delete" });
-  await act(async () => {
-    fireEvent.click(confirm);
-    fireEvent.click(confirm);
-  });
-  await act(async () => {
-    fireEvent.click(confirm);
-  });
-
-  await waitFor(() => assert.equal(submitted.length, 1));
-  assert.equal(submitted[0].get("sessionId"), "log-5");
+  assert.equal(screen.queryByRole("dialog"), null, "no confirm dialog");
+  assert.deepEqual(calls.push, ["/history"]);
+  assert.equal(pendingWorkoutDeletes.getSnapshot().has("log-a"), true);
+  assert.ok(document.querySelector("[data-app-notice-pill]"), "the Undo pill is up");
+  assert.deepEqual(events, [], "nothing is sent inside the window");
 
   await act(async () => {
-    resolveAction({ ok: true });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   });
-  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
-  assert.equal(submitted.length, 1, "exactly one delete request");
+  assert.equal(pendingWorkoutDeletes.getSnapshot().has("log-a"), false, "Undo shows the workout again");
+  await act(async () => {
+    await sleep(WINDOW_MS + 80);
+  });
+  assert.deepEqual(events, [], "Undo means the delete never runs");
 });
 
-test("History session delete: a not_found code says the item is gone and the screen refreshed (it really refreshes)", async () => {
-  const { calls } = renderSessionDelete(async () => ({ ok: false, error: "not_found" }));
+test("History session delete: after the window the delete runs once, with the local pin marker before it", async () => {
+  const { events } = renderSessionDelete("log-b", async () => ({ ok: true }));
 
-  openDeleteConfirm();
-  const dialog = await screen.findByRole("dialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  tapDelete();
+  await act(async () => {
+    await sleep(WINDOW_MS + 80);
+  });
 
-  const notice = await screen.findByRole("alert");
+  assert.deepEqual(events, ["before", "commit:log-b"]);
+  assert.equal(pendingWorkoutDeletes.getSnapshot().has("log-b"), true, "stays hidden once it is really gone");
+});
+
+test("History session delete: a refused delete shows the workout again, says so, and refreshes the screen", async () => {
+  const { calls } = renderSessionDelete("log-c", async () => ({ ok: false, error: "not_found" }));
+
+  tapDelete();
+  await act(async () => {
+    await sleep(WINDOW_MS + 80);
+  });
+
+  const notice = await waitFor(() => screen.getByRole("alert"));
   assert.equal(notice.textContent?.includes("That item is no longer there. The screen has been refreshed."), true);
   assert.equal(calls.refresh, 1);
+  assert.equal(pendingWorkoutDeletes.getSnapshot().has("log-c"), false);
 });
