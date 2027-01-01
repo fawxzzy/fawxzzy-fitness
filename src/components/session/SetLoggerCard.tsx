@@ -68,6 +68,7 @@ import { type AddSetPayload, type AddSetActionResult, FAILURE_NOTE_SENTINEL, typ
 
 /** How long a deleted set waits for Undo before the delete is sent. */
 const UNDO_DELETE_WINDOW_MS = 5000;
+const deleteSetPillId = (stableId: string) => `delete-set-${stableId}`;
 
 export function SetLoggerCard({
   userId,
@@ -237,6 +238,7 @@ export function SetLoggerCard({
   // Delete with Undo (v6 PR 8): the row hides at once, the real delete runs after the Undo window, Undo cancels it.
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const deferredDeletesRef = useRef(createDeferredCommitQueue());
+  const dismissToastRef = useRef<(id: string) => void>(() => {});
   const [justLoggedId, setJustLoggedId] = useState<string | null>(null);
   const justLoggedTimerRef = useRef<number | null>(null);
   const previousSetIdsRef = useRef<{ sessionExerciseId: string; ids: Set<string> } | null>(null);
@@ -279,6 +281,7 @@ export function SetLoggerCard({
   const prefillWeightUnit = prefill?.weightUnit;
 
   const toast = useToast();
+  dismissToastRef.current = toast.dismiss;
   useEffect(() => {
     const normalizedSignal = normalizeSessionCopilotFeedbackSignal(copilotFeedbackSignal);
     const normalizedNote = normalizeSessionCopilotFeedbackNote(copilotFeedbackNote);
@@ -1417,6 +1420,7 @@ export function SetLoggerCard({
     }, UNDO_DELETE_WINDOW_MS);
     haptic("warn");
     toast.info(target.is_warmup ? "Warm-up deleted." : `${noun} ${displayNumber} deleted.`, {
+      id: deleteSetPillId(stableId),
       durationMs: UNDO_DELETE_WINDOW_MS,
       pill: true,
       action: {
@@ -1434,7 +1438,8 @@ export function SetLoggerCard({
   useEffect(() => {
     const queue = deferredDeletesRef.current;
     return () => {
-      queue.flushAll();
+      // The pill lives above this screen, so it goes with the commit (its Undo could no longer restore the set).
+      for (const key of queue.flushAll()) dismissToastRef.current(deleteSetPillId(key));
       if (justLoggedTimerRef.current !== null) window.clearTimeout(justLoggedTimerRef.current);
     };
   }, []);

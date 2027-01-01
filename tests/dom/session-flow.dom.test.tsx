@@ -1,7 +1,8 @@
 import "./dom-env.ts";
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppProviders, createRouterSpy } from "./providers.tsx";
 import { SessionPageClient } from "../../src/components/SessionPageClient.tsx";
 import type { SessionExerciseFocusItem } from "../../src/components/SessionExerciseFocus.tsx";
@@ -34,6 +35,14 @@ function exercise(overrides: Partial<SessionExerciseFocusItem> & { id: string; n
   };
 }
 
+// Lets a test leave the screen (unmount the session) while the root providers, and so the toast pill, stay mounted.
+let leaveScreen: () => void = () => {};
+function ScreenGate({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(true);
+  leaveScreen = () => setShown(false);
+  return shown ? <>{children}</> : null;
+}
+
 function renderSession(options: {
   exercises: SessionExerciseFocusItem[];
   saveSessionAction?: (formData: FormData) => Promise<{ ok: true }>;
@@ -41,6 +50,7 @@ function renderSession(options: {
   initialIsSessionCompleted?: boolean;
   initialDurationSeconds?: number;
   sessionId?: string;
+  removeExerciseAction?: (formData: FormData) => Promise<{ ok: true }>;
   updateSessionExerciseTimerAction?: (payload: { sessionId: string; sessionExerciseId: string; command: string }) => Promise<unknown>;
   updateSessionExerciseCopilotFeedbackAction?: (payload: { sessionId: string; sessionExerciseId: string; signal: string | null; note: string | null; effort: number | null }) => Promise<unknown>;
   updateSetFeelAction?: (payload: { sessionId: string; sessionExerciseId: string; setId: string; feel: string | null; flag: string | null }) => Promise<unknown>;
@@ -49,6 +59,7 @@ function renderSession(options: {
   const noop = async () => ({ ok: true as const });
   return render(
     <AppProviders router={router} pathname="/session/s1">
+      <ScreenGate>
         <SessionPageClient
           userId="u1"
           sessionId={options.sessionId ?? "s1"}
@@ -65,7 +76,7 @@ function renderSession(options: {
           addSetAction={(options.addSetAction ?? noop) as never}
           syncQueuedSetLogsAction={(async () => ({ ok: true as const, data: { results: [] } })) as never}
           toggleSkipAction={noop}
-          removeExerciseAction={noop}
+          removeExerciseAction={options.removeExerciseAction ?? noop}
           deleteSetAction={noop}
           updateSessionExerciseProgressionAction={noop as never}
           updateSessionExerciseTimerAction={options.updateSessionExerciseTimerAction as never}
@@ -73,6 +84,7 @@ function renderSession(options: {
           updateSetFeelAction={options.updateSetFeelAction as never}
           disableDraftPersistence
         />
+      </ScreenGate>
     </AppProviders>,
   );
 }
@@ -714,4 +726,36 @@ test("Session: a finished exercise's set feel rolls up into its feedback, and fe
   assert.equal(saved[0].feel, "hard");
   assert.equal(saved[0].sessionExerciseId, "a");
   await waitFor(() => assert.deepEqual(feedback, [{ signal: "too_hard", sessionExerciseId: "a" }]), { timeout: 8000 });
+});
+
+// Review of PR 354 (P2): leaving the screen inside the 6 s window commits the removal, but the Undo pill lives in the root
+// toast provider and stayed up; its Undo then did nothing. The pill now goes with the commit.
+test("Session: leaving the screen inside the Undo window commits the removal and takes the Undo pill down with it", async () => {
+  Object.defineProperty(globalThis, "FormData", { value: window.FormData, configurable: true, writable: true });
+  const removed: string[] = [];
+  renderSession({
+    sessionId: "s-remove-window",
+    exercises: [exercise({ id: "a", name: "Zed Press" }), exercise({ id: "b", name: "Dips" })],
+    removeExerciseAction: async (formData: FormData) => {
+      removed.push(String(formData.get("sessionExerciseId")));
+      return { ok: true as const };
+    },
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  fireEvent.click(document.querySelector('[data-workout-more="true"]') as HTMLButtonElement);
+  const moreSheet = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-exercise-more-sheet="true"]');
+    assert.ok(el);
+    return el;
+  });
+  fireEvent.click(moreSheet.querySelector('[data-more-row="remove"]') as HTMLElement);
+  await waitFor(() => assert.ok(document.querySelector("[data-app-notice-pill]"), "the Undo pill is up"));
+  assert.deepEqual(removed, [], "nothing is sent inside the window");
+  await act(async () => {
+    leaveScreen();
+  });
+  assert.equal(removed.length, 1, "leaving commits the removal");
+  // (the pill leaves after its exit animation; compare booleans, a failed element diff is huge)
+  await waitFor(() => assert.ok(!document.querySelector("[data-app-notice-pill]"), "the pill is gone with the commit"));
 });

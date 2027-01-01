@@ -124,6 +124,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }), []);
   const dismissTimersRef = useRef<Map<string, number>>(new Map());
   const exitTimersRef = useRef<Map<string, number>>(new Map());
+  // The id of the pill showing (read synchronously: the dock-slot branch of push() must not clear the pill's timers).
+  const pillIdRef = useRef<string | null>(null);
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
   // Layout effects run before any passive effect, so a notice pushed from a child's effect on the new route is tagged
@@ -152,6 +154,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
     setToasts((current) => current.filter((toast) => toast.id !== id));
     setPill((current) => (current && current.id === id ? null : current));
+    if (pillIdRef.current === id) {
+      pillIdRef.current = null;
+    }
   }, []);
 
   const dismiss = useCallback((id: string) => {
@@ -202,6 +207,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
     if (options?.pill) {
       // One pill at a time: a new one replaces the one showing (its timers go with it). Other notices are untouched.
+      pillIdRef.current = id;
       setPill((current) => {
         if (current && current.id !== id) {
           const oldDismiss = dismissTimersRef.current.get(current.id);
@@ -224,14 +230,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
     if (isDockOverlaySlot(flowSlotRef.current)) {
       // One notice at a time: the new one replaces whatever is showing (an error included: this is the next action).
+      // The Undo pill lives in its own stack, so its dismiss and exit timers stay (a pill with no timer would never go).
+      const pillId = pillIdRef.current;
       dismissTimersRef.current.forEach((timer, timerId) => {
-        if (timerId !== id) {
+        if (timerId !== id && timerId !== pillId) {
           window.clearTimeout(timer);
           dismissTimersRef.current.delete(timerId);
         }
       });
-      exitTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-      exitTimersRef.current.clear();
+      exitTimersRef.current.forEach((timer, timerId) => {
+        if (timerId !== pillId) {
+          window.clearTimeout(timer);
+          exitTimersRef.current.delete(timerId);
+        }
+      });
       setToasts([nextToast]);
       const existing = dismissTimersRef.current.get(id);
       if (existing) {

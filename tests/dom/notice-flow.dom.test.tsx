@@ -286,3 +286,39 @@ test("above-dock: tapping a field to fix it is not the next action; the error st
   });
   assert.equal(screen.queryByRole("alert"), null);
 });
+
+// Review of PR 354 (P2): the dock-slot branch of push() cleared every dismiss timer but the new notice's, so an Undo pill
+// showing when a dock notice arrived (remove an exercise, then a failed set log) stayed mounted with no timer.
+function PillThenDockScreen() {
+  const toast = useToast();
+  return (
+    <div>
+      <button onClick={() => toast.info("Exercise removed.", { id: "remove-pill", pill: true, durationMs: 150, action: { label: "Undo", onClick: () => {} } })}>remove</button>
+      <button onClick={() => toast.error("Could not log set.")}>fail</button>
+    </div>
+  );
+}
+
+test("above-dock: a dock notice arriving while the Undo pill shows leaves the pill's timer alone, so the pill still dismisses", async () => {
+  const { router } = createRouterSpy();
+  render(
+    <AppProviders router={router} pathname="/session/s1">
+      <MobileScreenShell noticePlacement="above-dock" bottomDock={<div data-testid="dock">Dock</div>}>
+        <PillThenDockScreen />
+      </MobileScreenShell>
+    </AppProviders>,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "remove" }));
+  });
+  assert.ok(document.querySelector("[data-app-notice-pill]"), "the pill is up");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "fail" }));
+  });
+  assert.match(dockSlot().textContent ?? "", /Could not log set\./, "the dock notice shows");
+  assert.ok(document.querySelector("[data-app-notice-pill]"), "the pill is still up beside it");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  });
+  assert.equal(document.querySelector("[data-app-notice-pill]"), null, "the pill went at its duration, not stuck");
+});

@@ -136,6 +136,7 @@ type SessionExerciseLocalCacheEntry = {
 const SET_FEEL_ROLLUP_DELAY_MS = 4000;
 // How long a removed exercise waits for Undo before the server delete is sent (matches the Undo pill).
 const UNDO_REMOVE_WINDOW_MS = 6000;
+const removePillId = (exerciseId: string) => `remove-exercise-${exerciseId}`;
 
 /** How long a Skip / Hide / Unskip waits for the swapped card to render before giving up on moving focus to it. */
 const SESSION_CARD_FOCUS_HANDOFF_MS = 10_000;
@@ -1211,6 +1212,8 @@ export function SessionExerciseFocus({
   // window, Undo cancels it. Swap passes `undo: false` (it sends the person straight to Add exercise, so it commits now).
   // Either way the row comes back with an error notice if the server refuses.
   const deferredRemovesRef = useRef(createDeferredCommitQueue());
+  const dismissToastRef = useRef(toast.dismiss);
+  dismissToastRef.current = toast.dismiss;
   const handleRemoveExercise = useCallback(async (exerciseId: string, options: { undo?: boolean } = {}): Promise<boolean> => {
     if (removingExerciseIds.includes(exerciseId)) {
       return false;
@@ -1268,6 +1271,7 @@ export function SessionExerciseFocus({
       });
     }, UNDO_REMOVE_WINDOW_MS);
     toast.info("Exercise removed.", {
+      id: removePillId(exerciseId),
       durationMs: UNDO_REMOVE_WINDOW_MS,
       pill: true,
       action: {
@@ -1282,7 +1286,11 @@ export function SessionExerciseFocus({
   // Leaving the screen commits every remove still waiting, so an unfinished Undo window never loses the person's choice.
   useEffect(() => {
     const queue = deferredRemovesRef.current;
-    return () => queue.flushAll();
+    return () => {
+      // The pill lives above this screen (in the root toast provider), so it is dismissed with the commit: its Undo could
+      // no longer bring the exercise back.
+      for (const key of queue.flushAll()) dismissToastRef.current(removePillId(key));
+    };
   }, []);
 
   // v6 PR 8: when an exercise is finished and its sets carry "How was it?" answers, save the roll-up as that exercise's
