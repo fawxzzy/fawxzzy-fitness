@@ -42,8 +42,9 @@ export function WorkoutStepperBlock({
   const plateLine = showWeight && isBarbellEquipment(equipment) ? describePlates(parsedWeight, weightUnit) : null;
 
   return (
-    <div data-workout-entry="true" className={cn("grid gap-3 px-3 py-3", className)}>
-      <div className="flex items-start gap-3">
+    <div data-workout-entry="true" className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 px-3 py-3", className)}>
+      {/* minmax(0, 1fr): an input's own default width (size 20 at 40 px type, 449 px) must not widen the track past the card. */}
+      <div className="flex min-w-0 items-start gap-3">
         {showReps ? (
           <WorkoutValueStepper
             label="Reps"

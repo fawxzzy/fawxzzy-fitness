@@ -98,7 +98,7 @@ export function WorkoutValueStepper({
         <span>{label}</span>
         {unitLabel ? <span className="text-[rgb(var(--ds-muted-rgb))]">{unitLabel}</span> : null}
       </div>
-      <div className="flex items-center justify-between gap-1.5">
+      <div className="flex min-w-0 items-center justify-between gap-1.5">
         {stepButton("down")}
         <input
           name={name}
@@ -112,7 +112,7 @@ export function WorkoutValueStepper({
           placeholder="0"
           onChange={(event) => onChange(sanitize(event.target.value))}
           style={{ fontSize }}
-          className="ds-num min-w-0 flex-1 !rounded-none !border-0 !bg-transparent !p-0 text-center font-semibold leading-none !text-[rgb(var(--ds-ink-rgb))] shadow-none outline-none placeholder:text-[rgb(var(--ds-muted-rgb))]"
+          className="ds-num w-0 min-w-0 flex-1 !rounded-none !border-0 !bg-transparent !p-0 text-center font-semibold leading-none !text-[rgb(var(--ds-ink-rgb))] shadow-none outline-none placeholder:text-[rgb(var(--ds-muted-rgb))]"
         />
         {stepButton("up")}
       </div>

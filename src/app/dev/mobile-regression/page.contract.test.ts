@@ -77,7 +77,7 @@ test("active session keeps elapsed duration persisted without rendering it in th
   const source = await readFile(new URL("../../../components/SessionPageClient.tsx", import.meta.url), "utf8");
 
   assert.match(source, /<input type="hidden" name="durationSeconds" value=\{String\(durationSeconds\)\} \/>/);
-  assert.match(source, /<BottomActionSplit\s+secondary=\{quickAddAction\}\s+primary=\{\(/);
+  assert.match(source, /<WorkoutDockBar[\s\S]{0,400}fallbackSecondary=\{quickAddAction\}/);
   assert.match(source, /<BottomDockButton\s+type="submit"\s+intent="positive"[\s\S]*?>\s*Finish\s*<\/BottomDockButton>/);
   // Finish stays a plain submit (one tap); the confirm sheet only intercepts it while planned sets are unfinished.
   assert.match(source, /buildSessionFinishCheck\(/);

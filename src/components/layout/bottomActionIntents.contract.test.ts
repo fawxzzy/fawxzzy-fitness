@@ -28,7 +28,7 @@ test("canonical bottom actions retain accessible targets while only triads reflo
   const sessionSource = fs.readFileSync(path.resolve(process.cwd(), "src/components/SessionPageClient.tsx"), "utf8");
   assert.match(
     sessionSource,
-    /<BottomActionSplit\s+secondary=\{quickAddAction\}\s+primary=\{\(/,
+    /<WorkoutDockBar[\s\S]{0,400}fallbackSecondary=\{quickAddAction\}/,
   );
   assert.doesNotMatch(sessionSource, /currentSessionDurationPill|formatDurationClock/);
 });

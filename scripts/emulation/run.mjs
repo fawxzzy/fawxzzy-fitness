@@ -344,6 +344,10 @@ const DRIVE_STEPS = {
     need(await log.count() === 1, 'the dock has no Log set button');
     const logged = () => page.locator('[data-workout-set-list] [data-set-row-kind="done"]').count();
     const before = await logged();
+    // Layout guard (caught by eye on 2027-01-01): the two steppers must fit the card. An input's default width once pushed each
+    // stepper to 573 px on a 393 px phone and the plus buttons off screen, with no overflow flagged (the card clips).
+    const fit = await page.evaluate(() => { const vw = window.innerWidth; const card = document.querySelector('[data-workout-entry]').getBoundingClientRect(); return [...document.querySelectorAll('[data-workout-stepper]')].map((el) => { const r = el.getBoundingClientRect(); return { right: Math.round(r.right), left: Math.round(r.left), vw, cardRight: Math.round(card.right) }; }); });
+    need(fit.length > 0 && fit.every((s) => s.left >= -1 && s.right <= s.cardRight + 1 && s.right <= s.vw + 1), 'a workout stepper is wider than its card: ' + JSON.stringify(fit));
     // Hold-to-repeat first (before the log moves the values): a press steps once, a hold keeps stepping.
     const up = page.locator('[data-workout-stepper] [data-stepper-button="increase"]').first();
     await up.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
