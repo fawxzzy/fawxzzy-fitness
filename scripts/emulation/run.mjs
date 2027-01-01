@@ -658,6 +658,36 @@ const DRIVE_STEPS = {
     need(await page.locator('[data-today-missed-card]').count() === 0, 'the missed card stayed after Shift my week');
     return { shots: ['today-shifted'], after: async () => { await tap(note.locator('[data-testid="today-shift-undo"]')); await sleep(MS.settle); need(await page.locator('[data-today-missed-card]').count() > 0, 'Undo did not bring the missed card back'); } };
   },
+  // Done screen and History overview (FF-V6-10): fixture route, real components, no server.
+  'done-screen': async ({ page }) => {
+    await waitSel(page, '[data-done-headline]', { state: 'visible', timeout: 15000 });
+    need(await page.locator('[data-done-number]').count() === 4, 'the done screen does not show four numbers');
+    need(await page.locator('[data-done-section="muscles"] svg[data-body-map-view]').count() > 0, 'the done screen shows no muscle map');
+    need(await page.locator('[data-done-next-row]').count() > 0, 'the done screen shows no Next time rows');
+    const sw = page.locator('[data-done-update-plan]').first();
+    await sw.waitFor({ state: 'attached', timeout: 8000 });
+    await sw.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 100); }; tick(); }));
+    const before = await sw.getAttribute('aria-checked');
+    await tap(sw);
+    await sleep(MS.settle);
+    need((await sw.getAttribute('aria-checked')) !== before, 'the "Update my plan with these" switch did not flip');
+    const note = page.locator('[data-done-note]').first();
+    await note.fill('Felt strong today.');
+    need((await note.inputValue()) === 'Felt strong today.', 'the note did not take the typed text');
+    return { shots: ['done-screen-filled'] };
+  },
+  'history-v6': async ({ page }) => {
+    await waitSel(page, '[data-history-overview="v6"]', { state: 'visible', timeout: 15000 });
+    need(await page.locator('[data-history-number]').count() === 2, 'History does not show two numbers');
+    need(await page.locator('[data-history-section="muscle-heat"] svg[data-body-map-view]').count() === 2, 'the heat card does not draw both the front and the back');
+    need(await page.locator('[data-heat-legend]').count() === 4, 'the heat legend does not show four levels');
+    need(await page.locator('[data-history-week-bar]').count() === 8, 'the weight lifted chart does not show eight weeks');
+    const most = await page.locator('[data-history-most-worked]').first().innerText();
+    need(/^Most worked: \w/.test(most), `unexpected most worked line: ${most}`);
+    need(await page.locator('[data-history-compare-text]').first().innerText() !== '', 'the compared-with-the-week-before line is empty');
+    need(await page.locator('[data-history-compact-stats] [role="progressbar"]').count() === 1, 'the workout card shows no plan bar');
+    return { shots: ['history-v6-overview'] };
+  },
   'today-tip-dismiss': async ({ page }) => {
     const tip = page.locator('[data-today-first-time-tip]').first();
     await tip.waitFor({ state: 'visible', timeout: 15000 });
