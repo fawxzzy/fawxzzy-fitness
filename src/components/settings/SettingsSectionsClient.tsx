@@ -19,6 +19,7 @@ import {
 } from "@/lib/app-theme";
 import type { ProAccessSnapshot } from "@/lib/billing/pro-access-snapshot";
 import { SignOutButton } from "@/components/SignOutButton";
+import { AnswerRestOfQuestionsRow } from "@/components/settings/AnswerRestOfQuestionsRow";
 import { ACCOUNT_PORTAL_LINK_ATTRIBUTE, getFitnessAccountPortalUrl, getFitnessSignOutEverywhereUrl } from "@/lib/account-portal";
 
 type SettingsSectionId = Exclude<SettingsSectionKey, null>;
@@ -169,7 +170,10 @@ export function SettingsSectionsClient({
   signedInAs,
   units = UNITS_SETTINGS_DEFAULTS,
   unitsAction = updateUnitsSettingsAction,
+  userId,
 }: {
+  /** The signed-in user id: the saved setup (and whether the short question path was used) is stored per user on this device. */
+  userId?: string;
   /** Username (or email when there is none), shown on the Account card. */
   signedInAs?: string;
   /** The saved weight unit, distance unit and time zone (profile). */
@@ -218,6 +222,7 @@ export function SettingsSectionsClient({
             </li>
           ))}
         </ul>
+        {userId ? <AnswerRestOfQuestionsRow userId={userId} /> : null}
         {signOut}
       </div>
     );

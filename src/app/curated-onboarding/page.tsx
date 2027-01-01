@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CuratedOnboardingPage(
   props: {
-    searchParams?: Promise<{ draft?: string }>;
+    searchParams?: Promise<{ draft?: string; rest?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -31,6 +31,7 @@ export default async function CuratedOnboardingPage(
       userEmail={user.email ?? ""}
       userName={userName}
       requestedDraftId={searchParams?.draft ?? null}
+      openOptional={searchParams?.rest === "1"}
     />
   );
 }

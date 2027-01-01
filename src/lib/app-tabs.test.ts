@@ -65,6 +65,7 @@ const VISIBILITY_TABLE: ReadonlyArray<[string, ReturnType<typeof classifyAppRout
   ["/auth/confirm", "outside"],
   ["/entry", "outside"],
   ["/install", "outside"],
+  ["/welcome", "outside"],
   ["/curated-onboarding", "outside"],
   ["/review/optional-planned-day", "outside"],
   ["/privacy", "outside"],
