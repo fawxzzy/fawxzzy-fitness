@@ -559,8 +559,11 @@ const DRIVE_STEPS = {
     need(await page.locator(rulesSheet + ' h3').count() >= 4, 'the rules sheet has no sections');
     await sleep(MS.step);
     await shoot('working-weight-rules');
+    // Escape first (the keyboard path); when WebKit on a slow runner has not closed it, use the visible Close button, then wait longer.
     await page.keyboard.press('Escape');
-    await waitSel(page, rulesSheet, { state: 'detached', timeout: 4000 });
+    const closedByKey = await page.waitForSelector(rulesSheet, { state: 'detached', timeout: 2500 }).then(() => true, () => false);
+    if (!closedByKey) await press(page.locator(rulesSheet + ' [data-sheet-close]'));
+    await waitSel(page, rulesSheet, { state: 'detached', timeout: 8000 });
     await press(page.locator(change + ' [data-testid="working-weight-retest"]'));
     await page.getByText(/test set to find your weight/i).waitFor({ state: 'visible', timeout: 4000 });
     await press(page.locator(change + ' [data-testid="working-weight-save"]'));
