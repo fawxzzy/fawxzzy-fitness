@@ -357,6 +357,7 @@ export function SessionExerciseFocus({
   updateSessionExerciseTimerAction,
   disableDraftPersistence = false,
   bottomDockCenter,
+  listFooter,
   liveProgressRef,
   onSetLogged,
 }: {
@@ -388,6 +389,8 @@ export function SessionExerciseFocus({
   }) => Promise<ActionResult<{ timer: ExerciseTimerSnapshot }>>;
   disableDraftPersistence?: boolean;
   bottomDockCenter?: ReactNode;
+  /** Drawn under the exercise list (v6 PR 8: "Add exercise" moved here from the dock). */
+  listFooter?: ReactNode;
   /** Read-only snapshot for the finish screen: per-exercise set count (set snapshots, queued sets included) and skip state. Written by an effect; nothing here reads it back. */
   liveProgressRef?: MutableRefObject<SessionFinishedExercise[] | null>;
   /** Called once each time the total of logged sets goes up (a set or Log all was logged, queued sets included). Starts the rest timer. */
@@ -1024,6 +1027,8 @@ export function SessionExerciseFocus({
     }
   }, [sessionId, toast, updateSessionExerciseTimerAction]);
 
+  // Holds the latest handleSkipToggle so the Undo action in its own success toast can call it again.
+  const handleSkipToggleRef = useRef<((...args: [string, boolean, boolean, boolean, boolean, boolean, number]) => Promise<void>) | null>(null);
   const handleSkipToggle = useCallback(async (
     exerciseId: string,
     previousSkipped: boolean,
@@ -1130,6 +1135,18 @@ export function SessionExerciseFocus({
         if (nextSkipped && selectedExerciseId === exerciseId) {
           onSelectedExerciseIdChange(null);
         }
+        if (nextSkipped) {
+          // v6 PR 8: "Skip for today" offers Undo (a skip is a reversible toggle, so Undo is the opposite toggle).
+          toast.info("Skipped for today.", {
+            durationMs: 5000,
+            action: {
+              label: "Undo",
+              onClick: () => {
+                void handleSkipToggleRef.current?.(exerciseId, true, previousHidden, isGoalCompleted, false, false, loggedSetCount);
+              },
+            },
+          });
+        }
       } else {
         // Explicit server rejection (validation/auth/completed-session/etc)
         // is NOT a transport failure -- reconcile immediately, do not queue
@@ -1155,6 +1172,9 @@ export function SessionExerciseFocus({
       }));
     }
   }, [onSelectedExerciseIdChange, patchRowState, requestCardFocus, selectedExerciseId, sessionId, toast, toggleSkipAction, userId]);
+  useEffect(() => {
+    handleSkipToggleRef.current = handleSkipToggle;
+  }, [handleSkipToggle]);
 
   // Remove from workout (More menu, after the confirm). Online only: it deletes the session row, so there is no offline
   // queue for it. The row collapses at once and comes back with an error notice if the server refuses.
@@ -1767,6 +1787,7 @@ export function SessionExerciseFocus({
           );
         })}
       </ul>
+      {listFooter}
       <ExerciseInfo
         exerciseId={exerciseInfoExerciseId}
         open={Boolean(exerciseInfoExerciseId)}

@@ -330,13 +330,13 @@ test("Session: no idle chip caption; the caption says what the pressed chip does
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
   const caption = () => panelOf("a")?.querySelector('[data-logger-chip-caption="true"]')?.textContent ?? null;
-  const logButton = () => panelOf("a")?.querySelector('[data-logger-primary="true"]')?.textContent ?? "";
+  const logButton = () => document.querySelector('[data-logger-primary="true"]')?.textContent ?? "";
 
   assert.equal(caption(), null, "nothing until a chip is pressed");
   assert.match(logButton(), /^Log set/);
   const panel = panelOf("a") as HTMLElement;
   assert.equal(within(panel).queryByRole("button", { name: "Exercise timer" }), null, "the timer moved to the More menu");
-  assert.equal(within(panel).queryByRole("button", { name: /Log all|Use last|Resync|Clear last/ }), null, "one primary action in the open logger");
+  assert.equal(within(panel).queryByRole("button", { name: /Use last|Resync|Clear last/ }), null, "one primary action in the open logger");
 
   fireEvent.click(within(panel).getByRole("button", { name: "Warm-up set" }));
   await waitFor(() => assert.equal(caption(), "Warm-up: not counted for progression"));
@@ -386,9 +386,9 @@ test("Session: the Last time line reads reps x weight and the date; tapping it f
   assert.match(line.getAttribute("aria-label") ?? "", /Tap to fill reps and weight/);
 
   fireEvent.click(line);
-  const logButton = () => panelOf("a")?.querySelector<HTMLButtonElement>('[data-logger-primary="true"]');
-  await waitFor(() => assert.match(logButton()?.textContent ?? "", /6 reps/));
-  assert.match(logButton()?.textContent ?? "", /205 lbs/);
+  const logButton = () => document.querySelector<HTMLButtonElement>('[data-logger-primary="true"]');
+  await waitFor(() => assert.match(logButton()?.textContent ?? "", /6 . 205/));
+  assert.match(logButton()?.textContent ?? "", /205 lb/);
   fireEvent.click(logButton() as HTMLButtonElement);
   await waitFor(() => assert.equal(calls.length, 1));
   assert.equal(calls[0].reps, 6);
@@ -408,7 +408,7 @@ test("Session: logging the last planned set in the open logger closes the card a
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  const logInPanel = () => fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  const logInPanel = () => fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
 
   // Set 1 of 2: the card stays open.
   logInPanel();
@@ -437,12 +437,40 @@ test("Session: a failed save never auto-advances", async () => {
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.equal(calls, 1));
   await screen.findByText("Could not log set.");
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.ok(panelOf("a"), "the card stays open after a failed save");
   assert.equal(panelOf("b"), null, "the next card did not open");
+});
+
+test("Session: Log set lives in the dock beside a narrow Finish; after logging, the rest card asks How was it? and the feel lands on the set", async () => {
+  const calls: AddSetPayload[] = [];
+  renderSession({
+    sessionId: "s-dock",
+    exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 3, targetSetsMax: 3 })],
+    addSetAction: acceptingAddSet(calls) as never,
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  const dockButton = document.querySelector<HTMLButtonElement>('[data-dock-log="true"] [data-logger-primary="true"]');
+  assert.ok(dockButton, "the Log set button is drawn in the dock");
+  assert.equal(panelOf("a")?.querySelector('[data-logger-primary="true"]'), null, "not inside the open card any more");
+  assert.ok(screen.getByRole("button", { name: "Finish" }), "Finish stays in the dock");
+  assert.equal(document.querySelector('[data-set-feel-row="true"]'), null, "no feel row before a set is logged");
+
+  fireEvent.click(dockButton);
+  await waitFor(() => assert.equal(calls.length, 1));
+  await waitFor(() => assert.ok(document.querySelector('[data-rest-timer]'), "the rest card appears"));
+  const feelRow = await waitFor(() => {
+    const row = document.querySelector<HTMLElement>('[data-set-feel-row="true"]');
+    assert.ok(row);
+    return row;
+  });
+  fireEvent.click(within(feelRow).getByRole("button", { name: "Hard" }));
+  await waitFor(() => assert.equal(within(feelRow).getByRole("button", { name: "Hard" }).getAttribute("aria-pressed"), "true"));
+  await waitFor(() => assert.ok(panelOf("a")?.querySelector('[data-set-feel="hard"]'), "the set row shows Hard"));
 });
 
 test("Session: the last planned set of the last unfinished exercise just closes the card (no next)", async () => {
@@ -457,7 +485,7 @@ test("Session: the last planned set of the last unfinished exercise just closes 
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-b"));
   await waitFor(() => assert.ok(panelOf("b")));
-  fireEvent.click(panelOf("b")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.equal(calls.length, 1));
   await waitFor(() => assert.equal(panelOf("b"), null, "the finished card closes"));
   assert.equal(document.querySelectorAll('[data-testid^="session-exercise-panel-"]').length, 0, "nothing else opens");
@@ -481,7 +509,7 @@ test("Session: a save that lands after the user opened another card never yanks 
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.ok(release, "the save is in flight"));
 
   // The user moves to Xen Curl by hand while Zed Press's last set is still saving.
