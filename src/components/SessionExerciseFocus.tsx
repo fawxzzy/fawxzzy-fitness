@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { SessionExerciseBlock } from "@/components/session/SessionExerciseBlock";
 import { WorkoutProgressHeader } from "@/components/session/WorkoutProgressHeader";
 import { ExerciseMoreSheet } from "@/components/session/ExerciseMoreSheet";
+import { isSwipeIgnoredTarget, resolveSwipe, resolveSwipeTarget, type SwipeDirection } from "@/components/session/workoutSwipe";
 import type { WorkoutProgressItem } from "@/components/session/workoutProgress";
 import {
   SessionExerciseRowCard,
@@ -451,6 +452,9 @@ export function SessionExerciseFocus({
   const [exerciseInfoExerciseId, setExerciseInfoExerciseId] = useState<string | null>(null);
   // The exercise whose More sheet is open (v6 PR 8). The sheet renders inside that exercise's row only.
   const [moreSheetExerciseId, setMoreSheetExerciseId] = useState<string | null>(null);
+  // Swipe between exercises (v6 PR 8): where the touch began, and which exercise should play the slide-in.
+  const swipeStartRef = useRef<{ x: number; y: number; at: number } | null>(null);
+  const [slide, setSlide] = useState<{ id: string; direction: SwipeDirection } | null>(null);
   const addExerciseHref = `/session/${sessionId}/add-exercise?returnTo=${encodeURIComponent(`/session/${sessionId}`)}`;
   const [answeredFeedbackExerciseIds, setAnsweredFeedbackExerciseIds] = useState<Set<string>>(() => new Set(
     Object.entries(cachedSessionState?.savedFeedbackByExerciseId ?? {})
@@ -1239,6 +1243,29 @@ export function SessionExerciseFocus({
     };
   });
 
+  const handleSwipeStart = (event: React.TouchEvent) => {
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    swipeStartRef.current = touch && !isSwipeIgnoredTarget(event.target)
+      ? { x: touch.clientX, y: touch.clientY, at: Date.now() }
+      : null;
+  };
+  const handleSwipeEnd = (event: React.TouchEvent) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || !selectedExerciseId) {
+      return;
+    }
+    const direction = resolveSwipe({ dx: touch.clientX - start.x, dy: touch.clientY - start.y, durationMs: Date.now() - start.at });
+    const targetId = direction
+      ? resolveSwipeTarget(workoutProgressItems.map((item) => ({ id: item.id, isSkipped: item.isSkipped })), selectedExerciseId, direction)
+      : null;
+    if (direction && targetId) {
+      setSlide({ id: targetId, direction });
+      toggleExercise(targetId);
+    }
+  };
+
   return (
     <div className={appTokens.currentSessionFocusStack} data-row-interaction={contract.rowInteraction}>
       <WorkoutProgressHeader
@@ -1248,7 +1275,7 @@ export function SessionExerciseFocus({
       />
       {/* 8px between cards: each SessionExerciseBlock carries pb-2, the list adds nothing (a collapsing removed row
           leaves no gap behind). */}
-      <ul className="flex flex-col">
+      <ul className="flex flex-col" data-workout-swipe-area="true" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd} onTouchCancel={() => { swipeStartRef.current = null; }}>
         {exercises.map((exercise) => {
           const isRemoving = removingExerciseIds.includes(exercise.id);
           const isExpanded = selectedExerciseId === exercise.id;
@@ -1711,6 +1738,7 @@ export function SessionExerciseFocus({
             <li
               key={exercise.id}
               data-session-exercise-row-id={exercise.id}
+              data-exercise-slide={isExpanded && slide?.id === exercise.id ? slide.direction : undefined}
               className={[
                 "origin-top transition-all duration-75 ease-out motion-reduce:transition-none",
                 isRemoving

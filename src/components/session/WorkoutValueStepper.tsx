@@ -93,7 +93,7 @@ export function WorkoutValueStepper({
   }
 
   return (
-    <div data-workout-stepper={testId} className={cn("min-w-0 flex-1", className)}>
+    <div data-workout-stepper={testId} data-no-swipe="true" className={cn("min-w-0 flex-1", className)}>
       <div className="ds-caption mb-1 flex items-baseline justify-center gap-1 text-[rgb(var(--ds-secondary-rgb))]">
         <span>{label}</span>
         {unitLabel ? <span className="text-[rgb(var(--ds-muted-rgb))]">{unitLabel}</span> : null}

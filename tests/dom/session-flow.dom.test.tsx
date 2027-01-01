@@ -625,3 +625,34 @@ test("Session: a set notice shows in the overlay above the dock and leaves the c
   assert.equal(list.children[0], firstCard, "the first card did not move in the list");
   assert.equal(document.querySelector('[data-app-notice-flow-stack="true"]'), null, "nothing in flow under the header");
 });
+
+test("Session: swiping left opens the next exercise with a slide-in, swiping right goes back, skipped ones are passed over, vertical drags do nothing", async () => {
+  renderSession({
+    sessionId: "s-swipe",
+    exercises: [
+      exercise({ id: "a", name: "Zed Press" }),
+      exercise({ id: "b", name: "Yew Row", isSkipped: true }),
+      exercise({ id: "c", name: "Xan Curl" }),
+    ],
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  const area = document.querySelector<HTMLElement>('[data-workout-swipe-area="true"]') as HTMLElement;
+  const drag = (from: [number, number], to: [number, number]) => {
+    fireEvent.touchStart(area, { touches: [{ clientX: from[0], clientY: from[1] }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
+  };
+
+  drag([200, 300], [190, 120]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(panelOf("a"), "a vertical drag (scrolling) changes nothing");
+
+  drag([300, 300], [120, 310]);
+  await waitFor(() => assert.ok(panelOf("c")), { timeout: 2000 });
+  assert.equal(panelOf("a"), null, "the skipped exercise was passed over and the first card closed");
+  assert.equal(document.querySelector('[data-session-exercise-row-id="c"]')?.getAttribute("data-exercise-slide"), "next");
+
+  drag([100, 300], [280, 300]);
+  await waitFor(() => assert.ok(panelOf("a")), { timeout: 2000 });
+  assert.equal(document.querySelector('[data-session-exercise-row-id="a"]')?.getAttribute("data-exercise-slide"), "previous");
+});
