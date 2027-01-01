@@ -691,6 +691,68 @@ const DRIVE_STEPS = {
     need(await page.locator('[data-history-compact-stats] [role="progressbar"]').count() === 1, 'the workout card shows no plan bar');
     return { shots: ['history-v6-overview'] };
   },
+  // Smoothness pass (FF-V6-11). The Undo pill: top centre, inside the phone width, the Undo button at least 44 px tall.
+  'history-delete-undo': async ({ page, preset }) => {
+    await waitSel(page, '[data-done-history-fixture="delete"] [data-history-session-list]', { state: 'visible', timeout: 15000 });
+    const cards = () => page.locator('[data-history-session-list] > li').count();
+    need(await cards() === 3, 'the delete fixture does not list three workouts');
+    const trigger = page.getByRole('button', { name: /^Actions for Day 5/ });
+    await trigger.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 50); }; tick(); }));
+    await tap(trigger);
+    const item = page.getByRole('menuitem', { name: 'Delete workout' });
+    await item.waitFor({ state: 'visible', timeout: 4000 });
+    await tap(item);
+    await waitSel(page, '[data-app-notice-pill]', { state: 'visible', timeout: 4000 });
+    await sleep(MS.step);
+    const pill = await page.evaluate(() => { const p = document.querySelector('[data-app-notice-pill]'); const r = p.getBoundingClientRect(); const b = p.querySelector('[data-app-notice-pill-action]'); return { text: p.innerText, top: r.top, left: r.left, right: r.right, vw: window.innerWidth, undoH: b ? b.getBoundingClientRect().height : 0 }; });
+    need(/Workout deleted/.test(pill.text), 'the pill does not say "Workout deleted.": ' + pill.text);
+    need(pill.top < 120 && pill.left >= 0 && pill.right <= pill.vw, 'the pill is not at the top inside the screen: ' + JSON.stringify(pill));
+    need(pill.undoH >= 44, 'the pill Undo button is under 44 px: ' + pill.undoH);
+    need(await page.locator('[data-app-notice-pill]').count() === 1, 'more than one Undo pill at once');
+    await page.waitForFunction(() => document.querySelectorAll('[data-history-session-list] > li').length === 2, undefined, { timeout: 4000 });
+    console.log('  history-delete-undo (' + preset.name + '): pill "' + pill.text.replace(/\s+/g, ' ').trim() + '", Undo ' + Math.round(pill.undoH) + ' px');
+    return { shots: ['history-delete-pill'], after: async () => { await tap(page.locator('[data-app-notice-pill-action]')); await page.waitForFunction(() => document.querySelectorAll('[data-history-session-list] > li').length === 3, undefined, { timeout: 4000 }); await waitGone(page, '[data-app-notice-pill]', 6000); } };
+  },
+  // Reduced motion (FF-V6-11): rows appear at once (no rise), the pill has no offset or fade, count-ups are already final.
+  'smoothness-reduced-motion': async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.addStyleTag({ content: HIDE_DEV_BADGE });
+    await waitSel(page, '[data-history-session-list] [data-rise-in]', { state: 'attached', timeout: 15000 });
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[data-rise-in]')].map((el) => ({ mode: el.getAttribute('data-rise-in'), opacity: Number(getComputedStyle(el).opacity), transform: getComputedStyle(el).transform })));
+    need(rows.length === 3 && rows.every((r) => r.mode === 'none' && r.opacity === 1 && (r.transform === 'none' || r.transform === 'matrix(1, 0, 0, 1, 0, 0)')), 'list rows still rise under reduced motion: ' + JSON.stringify(rows));
+    const trigger = page.getByRole('button', { name: /^Actions for Day 5/ });
+    await trigger.evaluate((el) => new Promise((resolve) => { const t = Date.now(); const tick = () => { const k = Object.keys(el).find((x) => x.startsWith('__reactProps')); if ((k && typeof el[k].onClick === 'function') || Date.now() - t > 15000) resolve(); else setTimeout(tick, 50); }; tick(); }));
+    await tap(trigger);
+    await tap(page.getByRole('menuitem', { name: 'Delete workout' }));
+    await waitSel(page, '[data-app-notice-pill]', { state: 'visible', timeout: 4000 });
+    const pill = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('[data-app-notice-pill]')); return { opacity: Number(s.opacity), transform: s.transform }; });
+    need(pill.opacity === 1 && (pill.transform === 'none' || pill.transform === 'matrix(1, 0, 0, 1, 0, 0)'), 'the pill still moves or fades under reduced motion: ' + JSON.stringify(pill));
+    return { shots: ['smoothness-reduced-motion'], after: async () => { await tap(page.locator('[data-app-notice-pill-action]')); await page.emulateMedia({ reducedMotion: 'no-preference' }); } };
+  },
+  // Pill toasts in the workout (FF-V6-11): Skip exercise and Remove exercise each show the top pill with Undo, and Undo brings it back.
+  'session-pills': async ({ page, preset }) => {
+    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } };
+    const sheet = '[data-exercise-more-sheet="true"]';
+    const shots = [];
+    for (const [row, text] of [['skip', /Skipped/], ['remove', /removed/i]]) {
+      await press(page.locator('[data-workout-more="true"]'));
+      await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
+      await sleep(MS.step);
+      const btn = page.locator(`${sheet} [data-more-row="${row}"]`);
+      need(await btn.count() === 1, `the More sheet has no ${row} row`);
+      await press(btn);
+      await waitSel(page, '[data-app-notice-pill]', { state: 'visible', timeout: 4000 });
+      const msg = await page.locator('[data-app-notice-pill]').innerText();
+      need(text.test(msg), `the ${row} pill says "${msg}"`);
+      need(await page.locator('[data-app-notice-pill] [data-app-notice-pill-action]').count() === 1, `the ${row} pill has no Undo`);
+      await sleep(MS.step);
+      shots.push(`session-pill-${row}`);
+      await press(page.locator('[data-app-notice-pill-action]'));
+      await waitGone(page, '[data-app-notice-pill]', 6000);
+    }
+    return { shots };
+  },
   'today-tip-dismiss': async ({ page }) => {
     const tip = page.locator('[data-today-first-time-tip]').first();
     await tip.waitFor({ state: 'visible', timeout: 15000 });
