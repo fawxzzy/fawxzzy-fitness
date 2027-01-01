@@ -26,6 +26,7 @@ import { resolveCanonicalAppOrigin } from "@/lib/app-origin";
 import "@fawxzzy/app-kit/menu/menu.css";
 import "./globals.css";
 import "./app-menu.css";
+import "./workout-session.css";
 
 const APP_NAME = "FawxzzyFitness";
 const APP_DESCRIPTION = "Track sessions and progress with a focused training workflow.";

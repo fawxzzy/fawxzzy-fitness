@@ -119,6 +119,7 @@ export function SessionExerciseRowCard({
       progress={progress}
       titleAccessory={status === "skipped" || status === "partial" || status === "added" ? <SessionTitleStatus status={status} /> : undefined}
       showMedia={showMedia}
+      featured={expanded}
       showAffordance={false}
       tone={tone}
       interaction={{

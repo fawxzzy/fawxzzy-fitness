@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import {
   REST_TIMER_STEP_SECONDS,
@@ -91,22 +91,30 @@ export function useRestTimer(sessionId: string, enabled: boolean) {
 }
 
 const restButtonClassName =
-  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full !border !border-[rgb(var(--border-strong)/0.26)] !bg-[rgb(var(--surface-2)/0.5)] px-2.5 text-[13px] font-semibold leading-none tabular-nums !text-[rgb(var(--text-primary))] shadow-none transition-colors hover:!bg-[rgb(var(--surface-2)/0.75)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent)/0.5)] motion-reduce:transition-none";
+  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full !border !border-[rgb(var(--ds-s4-rgb))] !bg-[rgb(var(--ds-s3-rgb))] px-3 text-[14px] font-semibold leading-none tabular-nums !text-[rgb(var(--ds-ink-rgb))] shadow-none transition-colors hover:!bg-[rgb(var(--ds-s4-rgb))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--ds-accent-text-rgb)/0.6)] motion-reduce:transition-none";
+
+const RING_SIZE = 56;
+const RING_STROKE = 5;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /**
- * The rest strip above the dock: "Rest 1:24" with a draining bar, -15 / +15 and Skip. Non-blocking (the page scrolls
- * and logs underneath). At zero it reads "Rest done" (announced politely once) and hides itself shortly after.
+ * The rest card above the dock (v6 PR 8, handoff 3.5): a 56px countdown ring, the big timer, -15 / +15 and Skip, with
+ * room underneath for the "How was it?" row (`children`). Non-blocking (the page scrolls and logs underneath). At zero
+ * it reads "Rest done" (announced politely once) and hides itself shortly after. The data-rest-timer* hooks are kept.
  */
 export function RestTimer({
   state,
   now,
   onAdjust,
   onSkip,
+  children,
 }: {
   state: RestTimerState;
   now: number;
   onAdjust: (deltaSeconds: number) => void;
   onSkip: () => void;
+  children?: ReactNode;
 }) {
   const remaining = getRestRemainingSeconds(state, now);
   const done = remaining <= 0;
@@ -116,41 +124,58 @@ export function RestTimer({
     <div
       data-rest-timer={done ? "done" : "running"}
       className={cn(
-        "relative flex w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-[22px] !border py-1 pl-3.5 pr-1",
+        "relative grid w-full min-w-0 gap-2 overflow-hidden rounded-[var(--ds-radius-card)] !border p-2.5",
         done
-          ? "border-[rgb(var(--success-rgb)/0.55)] bg-[rgb(var(--success-rgb)/0.16)]"
-          : "border-[rgb(var(--border-strong)/0.24)] bg-[rgb(var(--surface-1-rgb)/0.92)]",
+          ? "border-[rgb(var(--ds-accent-text-rgb)/0.55)] bg-[rgb(var(--ds-accent-text-rgb)/0.14)]"
+          : "border-[rgb(var(--ds-s4-rgb))] bg-[rgb(var(--ds-s2-rgb))]",
       )}
     >
-      {/* Draining bar: decorative (the time is in text); width steps each tick, no transition under reduced motion. */}
-      <span
-        aria-hidden="true"
-        data-rest-timer-bar="true"
-        className="pointer-events-none absolute inset-y-0 left-0 bg-[rgb(var(--accent)/0.14)] transition-[width] duration-500 ease-linear motion-reduce:transition-none"
-        style={{ width: `${Math.round(progress * 1000) / 10}%` }}
-      />
-      <div
-        role="timer"
-        aria-label={done ? "Rest done" : `Rest, ${describeDuration(remaining, true)} left`}
-        className="relative flex min-w-0 flex-1 items-baseline gap-2"
-      >
-        <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[rgb(var(--text-secondary))]">Rest</span>
-        <span className="truncate text-lg font-bold leading-none tabular-nums text-[rgb(var(--text-primary))]">
-          {done ? "Done" : formatElapsedClock(remaining)}
-        </span>
-      </div>
-      <span className="sr-only" aria-live="polite">{done ? "Rest done." : ""}</span>
-      {done ? null : (
-        <button type="button" className={cn(restButtonClassName, "relative")} aria-label={`${REST_TIMER_STEP_SECONDS} seconds less rest`} data-rest-timer-adjust="-15" onClick={() => onAdjust(-REST_TIMER_STEP_SECONDS)}>
-          −{REST_TIMER_STEP_SECONDS}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <svg
+          aria-hidden="true"
+          data-rest-timer-ring="true"
+          width={RING_SIZE}
+          height={RING_SIZE}
+          viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+          className="shrink-0 -rotate-90"
+        >
+          <circle cx={RING_SIZE / 2} cy={RING_SIZE / 2} r={RING_RADIUS} fill="none" strokeWidth={RING_STROKE} className="stroke-[rgb(var(--ds-s4-rgb))]" />
+          <circle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            r={RING_RADIUS}
+            fill="none"
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            className="stroke-[rgb(var(--ds-accent-text-rgb))] transition-[stroke-dashoffset] duration-500 ease-linear motion-reduce:transition-none"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={RING_CIRCUMFERENCE * (1 - (done ? 1 : progress))}
+          />
+        </svg>
+        <div
+          role="timer"
+          aria-label={done ? "Rest done" : `Rest, ${describeDuration(remaining, true)} left`}
+          className="flex min-w-0 flex-1 flex-col"
+        >
+          <span className="ds-callout text-[rgb(var(--ds-secondary-rgb))]">Rest</span>
+          <span className="truncate text-[28px] font-bold leading-8 tabular-nums text-[rgb(var(--ds-ink-rgb))]">
+            {done ? "Done" : formatElapsedClock(remaining)}
+          </span>
+        </div>
+        <span className="sr-only" aria-live="polite">{done ? "Rest done." : ""}</span>
+        {done ? null : (
+          <button type="button" className={restButtonClassName} aria-label={`${REST_TIMER_STEP_SECONDS} seconds less rest`} data-rest-timer-adjust="-15" onClick={() => onAdjust(-REST_TIMER_STEP_SECONDS)}>
+            −{REST_TIMER_STEP_SECONDS}
+          </button>
+        )}
+        <button type="button" className={restButtonClassName} aria-label={`${REST_TIMER_STEP_SECONDS} seconds more rest`} data-rest-timer-adjust="15" onClick={() => onAdjust(REST_TIMER_STEP_SECONDS)}>
+          +{REST_TIMER_STEP_SECONDS}
         </button>
-      )}
-      <button type="button" className={cn(restButtonClassName, "relative")} aria-label={`${REST_TIMER_STEP_SECONDS} seconds more rest`} data-rest-timer-adjust="15" onClick={() => onAdjust(REST_TIMER_STEP_SECONDS)}>
-        +{REST_TIMER_STEP_SECONDS}
-      </button>
-      <button type="button" className={cn(restButtonClassName, "relative px-3")} data-rest-timer-skip="true" onClick={onSkip}>
-        {done ? "Close" : "Skip"}
-      </button>
+        <button type="button" className={cn(restButtonClassName, "px-3.5")} data-rest-timer-skip="true" onClick={onSkip}>
+          {done ? "Close" : "Skip"}
+        </button>
+      </div>
+      {children}
     </div>
   );
 }

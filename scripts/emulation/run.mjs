@@ -336,6 +336,92 @@ const DRIVE_STEPS = {
     // The resize itself is the keyboard, not an app shift: keep the CLS the app earned before it.
     return { shots: ['keyboard-open'], after: async () => { await page.evaluate((v) => { window.__clsTotal = v; }, clsBefore); await page.setViewportSize({ width: preset.width, height: preset.height }); await sleep(MS.step); } };
   },
+  // Workout v6 (FF-V6-8): log a set from the dock (rest card + "How was it?"), answer Hard, hold a stepper (it repeats),
+  // delete the set and Undo it, open the More sheet, swipe to the next exercise. Fixture actions are mocked: no server, no writes.
+  'workout-v6': async ({ page, preset, shoot }) => {
+    const shots = [];
+    // WebKit on Windows cannot scroll or hit-test some controls inside the app scroller: fall back to a DOM click there only.
+    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } }; // a shot must be taken where the state is, so each one is shot in place (shoot) instead of after the step
+    const sheet = '[data-exercise-more-sheet="true"]';
+    const log = page.locator('[data-dock-log="true"] [data-logger-primary="true"]');
+    need(await log.count() === 1, 'the dock has no Log set button');
+    const logged = () => page.locator('[data-workout-set-list] [data-set-row-kind="done"]').count();
+    const before = await logged();
+    // Layout guard (caught by eye on 2027-01-01): the two steppers must fit the card. An input's default width once pushed each
+    // stepper to 573 px on a 393 px phone and the plus buttons off screen, with no overflow flagged (the card clips).
+    const fit = await page.evaluate(() => { const vw = window.innerWidth; const card = document.querySelector('[data-workout-entry]').getBoundingClientRect(); return [...document.querySelectorAll('[data-workout-stepper]')].map((el) => { const r = el.getBoundingClientRect(); return { right: Math.round(r.right), left: Math.round(r.left), vw, cardRight: Math.round(card.right) }; }); });
+    need(fit.length > 0 && fit.every((s) => s.left >= -1 && s.right <= s.cardRight + 1 && s.right <= s.vw + 1), 'a workout stepper is wider than its card: ' + JSON.stringify(fit));
+    // Hold-to-repeat first (before the log moves the values): a press steps once, a hold keeps stepping.
+    const up = page.locator('[data-workout-stepper] [data-stepper-button="increase"]').first();
+    await up.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => undefined);
+    const box = await up.boundingBox();
+    need(box !== null, 'no stepper plus button');
+    const hit = await page.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? (e.closest('[data-stepper-button]') ? 'button' : e.tagName + '.' + String(e.className).slice(0, 60)) : 'nothing'; }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    // WebKit on Windows cannot scroll a control into view inside the app's own scroller (same limit as the body-map gallery), so the
+    // plus button can sit off screen there; that engine skips the hold check instead of failing it. Other engines must pass.
+    if (hit !== 'button' && preset.engine === 'webkit') {
+      console.log('  workout-v6: hold-to-repeat skipped on WebKit (button not reachable by mouse: ' + hit + ')');
+    } else {
+      need(hit === 'button', 'the plus button is covered at its centre by ' + hit + ' (box ' + JSON.stringify(box) + ')');
+      const field = page.locator('[data-workout-stepper] [data-stepper-input="true"]').first();
+      const v0 = Number((await field.inputValue()).replace(/[^0-9.]/g, ''));
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down(); await sleep(1000); await page.mouse.up();
+      const v1 = Number((await field.inputValue()).replace(/[^0-9.]/g, ''));
+      need(v1 - v0 >= 3, 'holding the plus button did not repeat (went ' + v0 + ' to ' + v1 + ')');
+    }
+    await press(log);
+    await page.waitForSelector('[data-set-feel-row="true"]', { state: 'visible', timeout: 4000 });
+    need(await logged() === before + 1, 'logging did not add a done set row');
+    await sleep(MS.step);
+    await shoot('workout-rest-feel');
+    await press(page.locator('[data-set-feel-row="true"] [data-set-feel-option="hard"]'));
+    await page.waitForSelector('[data-workout-set-list] [data-set-feel="hard"]', { state: 'attached', timeout: 4000 });
+    await press(page.locator('[data-set-feel-row="true"] [data-set-flag-toggle]'));
+    need(await page.locator('[data-set-flag-option]').count() === 2, 'the flag button does not open Pain and Form');
+    await press(page.locator('[data-set-flag-option="form"]'));
+    await page.waitForSelector('[data-workout-set-list] [data-set-flag="form"]', { state: 'attached', timeout: 4000 });
+    await shoot('workout-feel-answered');
+    // Delete with Undo: the row leaves at once, the toast carries Undo, Undo brings it back.
+    await press(page.locator('[data-workout-set-list] [data-set-row-kind="done"]').last().getByRole('button', { name: /^Delete/ }));
+    await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
+    need(await logged() === before, 'the deleted set row did not leave at once');
+    await shoot('workout-delete-undo');
+    await press(page.getByRole('button', { name: 'Undo' }));
+    await page.waitForFunction((n) => document.querySelectorAll('[data-workout-set-list] [data-set-row-kind="done"]').length === n, before + 1, { timeout: 4000 });
+    // More sheet.
+    await press(page.locator('[data-workout-more="true"]'));
+    await page.waitForSelector(sheet, { state: 'visible', timeout: 4000 });
+    await sleep(MS.step);
+    const rows = await page.locator(sheet + ' [data-more-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-more-row')));
+    need(rows.includes('about') && rows.includes('skip') && rows.includes('add'), 'More sheet rows are ' + rows.join(','));
+    need(!rows.includes('new-working-weight'), 'New working weight shows before PR 9 wires it');
+    await shoot('workout-more-sheet');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(sheet, { state: 'detached', timeout: 4000 }).catch(() => undefined);
+    // Swipe left on the open exercise: the next exercise opens with a slide.
+    let swipe = 'skipped: no real touch input on this engine';
+    if (preset.touch && preset.engine === 'chromium') {
+      // Real touch input through the DevTools protocol (not a synthetic DOM event), so the browser counts the slide as the
+      // person's own action (layout shift within 500 ms of input is excluded from the CLS budget, like a real swipe).
+      const cdp = await page.context().newCDPSession(page);
+      const area = await page.locator('[data-workout-swipe-area="true"] [data-workout-set-list]').first().boundingBox();
+      need(area !== null, 'no set list to swipe on');
+      const y = Math.round(area.y + Math.min(area.height / 2, 60));
+      const fromX = Math.round(preset.width * 0.8); const toX = Math.round(preset.width * 0.25);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fromX, y }] });
+      await sleep(40);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round((fromX + toX) / 2), y }] });
+      await sleep(40);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForSelector('[data-exercise-slide="next"]', { state: 'attached', timeout: 4000 });
+      await sleep(MS.step);
+      swipe = 'swiped to the next exercise (real touch)';
+      await shoot('workout-swiped-next');
+    }
+    console.log('  workout-v6: ' + swipe);
+    return { shots };
+  },
   // Body figure: press "Show back" / "Show front" and shoot both sides. The flip runs 460 ms, so wait past it before the shot.
   // WebKit on Windows cannot scroll a button into view inside the dev gallery's own scroller; a DOM click is the fallback there.
   'body-map-flip': async ({ page }) => {
@@ -598,7 +684,7 @@ const runCase = async (browser, preset, scenario, baseUrl, outDir, shots) => {
       const step = DRIVE_STEPS[stepId];
       if (!step) { result.problems.push(`unknown drive step ${stepId}`); continue; }
       let out;
-      try { out = await step({ page, preset, scenario }); } catch (e) { result.problems.push(`step ${stepId} failed: ${String(e.message).split('\n')[0]}`); break; }
+      try { out = await step({ page, preset, scenario, shoot }); } catch (e) { result.problems.push(`step ${stepId} failed: ${String(e.message).split('\n')[0]}`); break; }
       if (out.skip) { result.skips.push(`${stepId}: ${out.skip}`); continue; }
       for (const label of out.shots) await shoot(label);
       if (out.after) await out.after();

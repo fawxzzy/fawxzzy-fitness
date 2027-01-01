@@ -42,6 +42,8 @@ function renderSession(options: {
   initialDurationSeconds?: number;
   sessionId?: string;
   updateSessionExerciseTimerAction?: (payload: { sessionId: string; sessionExerciseId: string; command: string }) => Promise<unknown>;
+  updateSessionExerciseCopilotFeedbackAction?: (payload: { sessionId: string; sessionExerciseId: string; signal: string | null; note: string | null; effort: number | null }) => Promise<unknown>;
+  updateSetFeelAction?: (payload: { sessionId: string; sessionExerciseId: string; setId: string; feel: string | null; flag: string | null }) => Promise<unknown>;
 }) {
   const { router } = createRouterSpy();
   const noop = async () => ({ ok: true as const });
@@ -67,6 +69,8 @@ function renderSession(options: {
           deleteSetAction={noop}
           updateSessionExerciseProgressionAction={noop as never}
           updateSessionExerciseTimerAction={options.updateSessionExerciseTimerAction as never}
+          updateSessionExerciseCopilotFeedbackAction={options.updateSessionExerciseCopilotFeedbackAction as never}
+          updateSetFeelAction={options.updateSetFeelAction as never}
           disableDraftPersistence
         />
     </AppProviders>,
@@ -330,13 +334,13 @@ test("Session: no idle chip caption; the caption says what the pressed chip does
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
   const caption = () => panelOf("a")?.querySelector('[data-logger-chip-caption="true"]')?.textContent ?? null;
-  const logButton = () => panelOf("a")?.querySelector('[data-logger-primary="true"]')?.textContent ?? "";
+  const logButton = () => document.querySelector('[data-logger-primary="true"]')?.textContent ?? "";
 
   assert.equal(caption(), null, "nothing until a chip is pressed");
   assert.match(logButton(), /^Log set/);
   const panel = panelOf("a") as HTMLElement;
   assert.equal(within(panel).queryByRole("button", { name: "Exercise timer" }), null, "the timer moved to the More menu");
-  assert.equal(within(panel).queryByRole("button", { name: /Log all|Use last|Resync|Clear last/ }), null, "one primary action in the open logger");
+  assert.equal(within(panel).queryByRole("button", { name: /Use last|Resync|Clear last/ }), null, "one primary action in the open logger");
 
   fireEvent.click(within(panel).getByRole("button", { name: "Warm-up set" }));
   await waitFor(() => assert.equal(caption(), "Warm-up: not counted for progression"));
@@ -386,9 +390,9 @@ test("Session: the Last time line reads reps x weight and the date; tapping it f
   assert.match(line.getAttribute("aria-label") ?? "", /Tap to fill reps and weight/);
 
   fireEvent.click(line);
-  const logButton = () => panelOf("a")?.querySelector<HTMLButtonElement>('[data-logger-primary="true"]');
-  await waitFor(() => assert.match(logButton()?.textContent ?? "", /6 reps/));
-  assert.match(logButton()?.textContent ?? "", /205 lbs/);
+  const logButton = () => document.querySelector<HTMLButtonElement>('[data-logger-primary="true"]');
+  await waitFor(() => assert.match(logButton()?.textContent ?? "", /6 . 205/));
+  assert.match(logButton()?.textContent ?? "", /205 lb/);
   fireEvent.click(logButton() as HTMLButtonElement);
   await waitFor(() => assert.equal(calls.length, 1));
   assert.equal(calls[0].reps, 6);
@@ -408,7 +412,7 @@ test("Session: logging the last planned set in the open logger closes the card a
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  const logInPanel = () => fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  const logInPanel = () => fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
 
   // Set 1 of 2: the card stays open.
   logInPanel();
@@ -437,12 +441,40 @@ test("Session: a failed save never auto-advances", async () => {
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.equal(calls, 1));
   await screen.findByText("Could not log set.");
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.ok(panelOf("a"), "the card stays open after a failed save");
   assert.equal(panelOf("b"), null, "the next card did not open");
+});
+
+test("Session: Log set lives in the dock beside a narrow Finish; after logging, the rest card asks How was it? and the feel lands on the set", async () => {
+  const calls: AddSetPayload[] = [];
+  renderSession({
+    sessionId: "s-dock",
+    exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 3, targetSetsMax: 3 })],
+    addSetAction: acceptingAddSet(calls) as never,
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  const dockButton = document.querySelector<HTMLButtonElement>('[data-dock-log="true"] [data-logger-primary="true"]');
+  assert.ok(dockButton, "the Log set button is drawn in the dock");
+  assert.equal(panelOf("a")?.querySelector('[data-logger-primary="true"]'), null, "not inside the open card any more");
+  assert.ok(screen.getByRole("button", { name: "Finish" }), "Finish stays in the dock");
+  assert.equal(document.querySelector('[data-set-feel-row="true"]'), null, "no feel row before a set is logged");
+
+  fireEvent.click(dockButton);
+  await waitFor(() => assert.equal(calls.length, 1));
+  await waitFor(() => assert.ok(document.querySelector('[data-rest-timer]'), "the rest card appears"));
+  const feelRow = await waitFor(() => {
+    const row = document.querySelector<HTMLElement>('[data-set-feel-row="true"]');
+    assert.ok(row);
+    return row;
+  });
+  fireEvent.click(within(feelRow).getByRole("button", { name: "Hard" }));
+  await waitFor(() => assert.equal(within(feelRow).getByRole("button", { name: "Hard" }).getAttribute("aria-pressed"), "true"));
+  await waitFor(() => assert.ok(panelOf("a")?.querySelector('[data-set-feel="hard"]'), "the set row shows Hard"));
 });
 
 test("Session: the last planned set of the last unfinished exercise just closes the card (no next)", async () => {
@@ -457,7 +489,7 @@ test("Session: the last planned set of the last unfinished exercise just closes 
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-b"));
   await waitFor(() => assert.ok(panelOf("b")));
-  fireEvent.click(panelOf("b")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.equal(calls.length, 1));
   await waitFor(() => assert.equal(panelOf("b"), null, "the finished card closes"));
   assert.equal(document.querySelectorAll('[data-testid^="session-exercise-panel-"]').length, 0, "nothing else opens");
@@ -481,7 +513,7 @@ test("Session: a save that lands after the user opened another card never yanks 
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  fireEvent.click(panelOf("a")?.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
+  fireEvent.click(document.querySelector('[data-logger-primary="true"]') as HTMLButtonElement);
   await waitFor(() => assert.ok(release, "the save is in flight"));
 
   // The user moves to Xen Curl by hand while Zed Press's last set is still saving.
@@ -495,7 +527,7 @@ test("Session: a save that lands after the user opened another card never yanks 
   assert.equal(panelOf("a"), null);
 });
 
-test("Session: the timer is shown and hidden from the open card's More menu", async () => {
+test("Session: the timer is shown and hidden from the More sheet of the open exercise", async () => {
   const commands: string[] = [];
   renderSession({
     sessionId: "s-timer",
@@ -510,17 +542,71 @@ test("Session: the timer is shown and hidden from the open card's More menu", as
   });
   fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
   await waitFor(() => assert.ok(panelOf("a")));
-  const panel = panelOf("a") as HTMLElement;
-  const more = panel.querySelector<HTMLButtonElement>('[data-logger-actions="true"] button[aria-haspopup]');
-  assert.ok(more, "the More menu sits next to Log set");
+  const more = document.querySelector<HTMLButtonElement>('[data-workout-more="true"]');
+  assert.ok(more, "the More chip sits in the progress header");
 
   fireEvent.click(more);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Show timer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Show timer" }));
   await waitFor(() => assert.deepEqual(commands, ["enable"]));
 
   fireEvent.click(more);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Hide timer" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Hide timer" }));
   await waitFor(() => assert.deepEqual(commands, ["enable", "disable"]));
+});
+
+test("Session: the More chip opens the exercise sheet (About, Swap, Skip for today, Add another); Skip for today toasts with Undo", async () => {
+  const toggles: string[] = [];
+  const { router } = createRouterSpy();
+  const noop = async () => ({ ok: true as const });
+  render(
+    <AppProviders router={router} pathname="/session/s-more">
+      <SessionPageClient
+        userId="u1"
+        sessionId="s-more"
+        initialDurationSeconds={0}
+        initialIsSessionCompleted={false}
+        performedAt={new Date().toISOString()}
+        routineName="Atlas Routine"
+        sessionDayName="Lower A"
+        unitLabel="lbs"
+        exercises={[exercise({ id: "a", name: "Zed Press" }), exercise({ id: "b", name: "Yew Row" })]}
+        saveSessionAction={noop}
+        requestedReturnTo="/today"
+        quickAddAction={<button type="button">Add</button>}
+        addSetAction={noop as never}
+        syncQueuedSetLogsAction={(async () => ({ ok: true as const, data: { results: [] } })) as never}
+        toggleSkipAction={(async (formData: FormData) => {
+          toggles.push(String(formData.get("sessionExerciseId")));
+          return { ok: true as const };
+        }) as never}
+        removeExerciseAction={noop}
+        deleteSetAction={noop}
+        updateSessionExerciseProgressionAction={noop as never}
+        disableDraftPersistence
+      />
+    </AppProviders>,
+  );
+  assert.equal(document.querySelector('[data-workout-more="true"]'), null, "no exercise is open, so no More chip yet");
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  fireEvent.click(document.querySelector('[data-workout-more="true"]') as HTMLButtonElement);
+  const sheet = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-exercise-more-sheet="true"]');
+    assert.ok(el);
+    return el;
+  });
+  for (const label of ["About this exercise", "Swap exercise", "Skip for today", "Add another exercise"]) {
+    assert.ok(within(sheet).getByText(label), label + " is offered");
+  }
+  assert.equal(within(sheet).queryByText("New working weight"), null, "New working weight waits for PR 9");
+  const add = sheet.querySelector<HTMLAnchorElement>('[data-more-row="add"]');
+  assert.match(add?.getAttribute("href") ?? "", /^\/session\/s-more\/add-exercise\?returnTo=/);
+
+  fireEvent.click(within(sheet).getByText("Skip for today"));
+  await waitFor(() => assert.deepEqual(toggles, ["a"]));
+  await screen.findByText("Skipped for today.");
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  await waitFor(() => assert.deepEqual(toggles, ["a", "a"]));
 });
 
 test("Session: a set notice shows in the overlay above the dock and leaves the card list untouched", async () => {
@@ -542,4 +628,68 @@ test("Session: a set notice shows in the overlay above the dock and leaves the c
   assert.equal(list.children.length, childCountBefore, "no row was added to the list");
   assert.equal(list.children[0], firstCard, "the first card did not move in the list");
   assert.equal(document.querySelector('[data-app-notice-flow-stack="true"]'), null, "nothing in flow under the header");
+});
+
+test("Session: swiping left opens the next exercise with a slide-in, swiping right goes back, skipped ones are passed over, vertical drags do nothing", async () => {
+  renderSession({
+    sessionId: "s-swipe",
+    exercises: [
+      exercise({ id: "a", name: "Zed Press" }),
+      exercise({ id: "b", name: "Yew Row", isSkipped: true }),
+      exercise({ id: "c", name: "Xan Curl" }),
+    ],
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  const area = document.querySelector<HTMLElement>('[data-workout-swipe-area="true"]') as HTMLElement;
+  const drag = (from: [number, number], to: [number, number]) => {
+    fireEvent.touchStart(area, { touches: [{ clientX: from[0], clientY: from[1] }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
+  };
+
+  drag([200, 300], [190, 120]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(panelOf("a"), "a vertical drag (scrolling) changes nothing");
+
+  drag([300, 300], [120, 310]);
+  await waitFor(() => assert.ok(panelOf("c")), { timeout: 2000 });
+  assert.equal(panelOf("a"), null, "the skipped exercise was passed over and the first card closed");
+  assert.equal(document.querySelector('[data-session-exercise-row-id="c"]')?.getAttribute("data-exercise-slide"), "next");
+
+  drag([100, 300], [280, 300]);
+  await waitFor(() => assert.ok(panelOf("a")), { timeout: 2000 });
+  assert.equal(document.querySelector('[data-session-exercise-row-id="a"]')?.getAttribute("data-exercise-slide"), "previous");
+});
+
+test("Session: a finished exercise's set feel rolls up into its feedback, and feel is saved only when the persistence action is passed", async () => {
+  const feedback: Array<{ signal: string | null; sessionExerciseId: string }> = [];
+  const saved: Array<{ feel: string | null; flag: string | null; sessionExerciseId: string; setId: string }> = [];
+  const calls: AddSetPayload[] = [];
+  renderSession({
+    sessionId: "s-rollup",
+    exercises: [exercise({ id: "a", name: "Zed Press", targetSetsMin: 1, targetSetsMax: 1 })],
+    addSetAction: acceptingAddSet(calls) as never,
+    updateSessionExerciseCopilotFeedbackAction: async (payload) => {
+      feedback.push({ signal: payload.signal, sessionExerciseId: payload.sessionExerciseId });
+      return { ok: true as const, data: { signal: payload.signal, note: null, effort: null, updatedAt: null } };
+    },
+    updateSetFeelAction: async (payload) => {
+      saved.push({ feel: payload.feel, flag: payload.flag, sessionExerciseId: payload.sessionExerciseId, setId: payload.setId });
+      return { ok: true as const };
+    },
+  });
+  fireEvent.click(screen.getByTestId("session-exercise-toggle-a"));
+  await waitFor(() => assert.ok(panelOf("a")));
+  fireEvent.click(document.querySelector('[data-dock-log="true"] [data-logger-primary="true"]') as HTMLButtonElement);
+  await waitFor(() => assert.equal(calls.length, 1));
+  const feelRow = await waitFor(() => {
+    const row = document.querySelector<HTMLElement>('[data-set-feel-row="true"]');
+    assert.ok(row);
+    return row;
+  });
+  fireEvent.click(within(feelRow).getByRole("button", { name: "Hard" }));
+  await waitFor(() => assert.equal(saved.length, 1));
+  assert.equal(saved[0].feel, "hard");
+  assert.equal(saved[0].sessionExerciseId, "a");
+  await waitFor(() => assert.deepEqual(feedback, [{ signal: "too_hard", sessionExerciseId: "a" }]), { timeout: 8000 });
 });

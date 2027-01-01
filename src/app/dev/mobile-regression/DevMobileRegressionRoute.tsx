@@ -2400,6 +2400,7 @@ function renderSessionScenario(scenario: MobileFixtureScenario) {
         updateSessionExerciseProgressionAction={noopActionResult}
         updateSessionExerciseCopilotFeedbackAction={noopCopilotFeedbackAction}
         updateSessionExerciseTimerAction={noopExerciseTimerAction}
+        updateSetFeelAction={noopActionResult}
         disableDraftPersistence
       />
     </AppShell>
