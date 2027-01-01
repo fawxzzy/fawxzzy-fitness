@@ -584,7 +584,7 @@ const DRIVE_STEPS = {
     need(await page.locator(prompt + ' [data-testid="working-weight-just-today"]').count() === 1, 'the prompt has no Just for today');
     await shoot('working-weight-prompt');
     await press(page.locator(prompt + ' [data-testid="working-weight-just-today"]'));
-    await waitSel(page, prompt, { state: 'detached', timeout: 4000 });
+    await waitSel(page, prompt, { state: 'detached', timeout: 15000 }); // WebKit on a slow CI runner holds the closing prompt for seconds (PR 353 CI, iphone-15-webkit)
     await page.getByRole('button', { name: 'Undo' }).waitFor({ state: 'visible', timeout: 4000 });
     return { shots: [] };
   },
