@@ -250,3 +250,16 @@ test("v6 new screens keep the copy rules: no 1RM, volume, back-off, to failure, 
     assert.doesNotMatch(source, /\buppercase\b|tracking-\[/, name);
   }
 });
+
+test("v6 flow buttons beat the global button border and fill (unlayered CSS outranks Tailwind utilities: use the ! prefix) and show a keyboard focus ring", () => {
+  const questions = readComponent("QuestionFlow.tsx");
+  const checkpoint = readComponent("CheckpointScreen.tsx");
+  // Every option, day tile, pill, week day and review row drops the global 1px green border.
+  assert.ok((questions.match(/!border-0/g) ?? []).length >= 6, "question buttons drop the global border");
+  assert.match(checkpoint, /!border-0 !bg-transparent/);
+  assert.doesNotMatch(questions.replace(/!border-0/g, ""), /[ "]border-0/, "plain border-0 loses to the global button rule");
+  // A focus ring on every interactive surface of the flow.
+  assert.match(readComponent("FlowFrame.tsx"), /FLOW_FOCUS_RING\s*=/);
+  assert.ok((questions.match(/FLOW_FOCUS_RING/g) ?? []).length >= 6);
+  assert.ok((checkpoint.match(/FLOW_FOCUS_RING/g) ?? []).length >= 3);
+});

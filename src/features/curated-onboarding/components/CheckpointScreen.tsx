@@ -26,7 +26,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
     </BottomDockButton>
   );
   const more = hasMoreQuestions ? (
-    <BottomDockButton type="button" intent="toggleInactive" onClick={onMore}>
+    <BottomDockButton type="button" intent="toggleInactive" className="whitespace-nowrap px-5" onClick={onMore}>
       Answer more questions
     </BottomDockButton>
   ) : (
@@ -36,7 +36,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
   );
 
   return (
-    <FlowFrame dock={<BottomActionSplit secondary={more} primary={build} />}>
+    <FlowFrame dock={<BottomActionSplit className="!grid-cols-[auto_minmax(0,1fr)]" secondary={more} primary={build} />}>
       <div data-flow-screen="checkpoint" className="px-1 pt-6">
         <h1 className="ds-title text-[rgb(var(--ds-ink-rgb))]">That’s enough for a solid plan</h1>
         <p className="mt-2 text-[length:var(--ds-type-body-size)] leading-6 text-[rgb(var(--ds-secondary-rgb))]">
@@ -61,7 +61,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
                   type="button"
                   onClick={() => onJump(row.id)}
                   data-flow-review-row={row.id}
-                  className={cn("flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 px-4 py-2 text-left active:bg-[rgb(var(--ds-s2-rgb))]", FLOW_FOCUS_RING, "focus-visible:outline-offset-[-2px]")}
+                  className={cn("flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 !border-0 !bg-transparent px-4 py-2 text-left active:!bg-[rgb(var(--ds-s2-rgb))]", FLOW_FOCUS_RING, "focus-visible:outline-offset-[-2px]")}
                 >
                   <span className="text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))]">{row.prompt}</span>
                   <span className="text-[length:var(--ds-type-body-size)] text-[rgb(var(--ds-ink-rgb))]">{row.answer}</span>
@@ -74,7 +74,7 @@ export function CheckpointScreen({ rows, canBuild, hasMoreQuestions, onBuild, on
           <button
             type="button"
             onClick={onStartOver}
-            className={cn("min-h-[44px] px-3 text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))] underline underline-offset-4", FLOW_FOCUS_RING)}
+            className={cn("min-h-[44px] !border-0 !bg-transparent px-3 text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-muted-rgb))] underline underline-offset-4", FLOW_FOCUS_RING)}
           >
             Start over
           </button>

@@ -73,12 +73,12 @@ function ChoiceRow({
       aria-pressed={role ? undefined : selected}
       onClick={onPress}
       className={cn(
-        "flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors duration-150",
+        "flex min-h-[56px] w-full items-center justify-between gap-3 rounded-2xl !border-0 px-4 py-3 text-left transition-colors duration-150",
         FLOW_FOCUS_RING,
         "text-[length:var(--ds-type-body-size)] leading-snug text-[rgb(var(--ds-ink-rgb))]",
         selected
-          ? "bg-[rgb(var(--ds-s3-rgb))] shadow-[inset_0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
-          : "bg-[rgb(var(--ds-s1-rgb))] active:bg-[rgb(var(--ds-s2-rgb))]",
+          ? "!bg-[rgb(var(--ds-s3-rgb))] shadow-[inset_0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
+          : "!bg-[rgb(var(--ds-s1-rgb))] active:!bg-[rgb(var(--ds-s2-rgb))]",
       )}
     >
       <span className="min-w-0">
@@ -214,11 +214,11 @@ function DaysTiles({ question, ctx, value, onPick }: { question: FlowQuestion; c
               aria-checked={on}
               onClick={() => onPick(option.value)}
               className={cn(
-                "grid aspect-square place-items-center rounded-2xl text-[28px] font-bold tabular-nums transition-colors duration-150",
+                "grid aspect-square place-items-center rounded-2xl !border-0 text-[28px] font-bold tabular-nums transition-colors duration-150",
                 FLOW_FOCUS_RING,
                 on
-                  ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white shadow-[0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
-                  : "bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-ink-rgb))] active:bg-[rgb(var(--ds-s2-rgb))]",
+                  ? "!bg-[rgb(var(--ds-accent-fill-rgb))] text-white shadow-[0_0_0_1.5px_rgb(var(--ds-accent-text-rgb)/0.7)]"
+                  : "!bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-ink-rgb))] active:!bg-[rgb(var(--ds-s2-rgb))]",
               )}
             >
               {option.label}
@@ -236,11 +236,11 @@ function DaysTiles({ question, ctx, value, onPick }: { question: FlowQuestion; c
               aria-pressed={on}
               onClick={() => onPick(option.value)}
               className={cn(
-                "min-h-[44px] rounded-full px-4 text-[length:var(--ds-type-callout-size)]",
+                "min-h-[44px] rounded-full !border-0 px-4 text-[length:var(--ds-type-callout-size)]",
                 FLOW_FOCUS_RING,
                 on
-                  ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
-                  : "bg-[rgb(var(--ds-s2-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
+                  ? "!bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
+                  : "!bg-[rgb(var(--ds-s2-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
               )}
             >
               {option.value === "1" ? "Just 1" : "Every day"}
@@ -274,11 +274,11 @@ function WeekPicker({ count, picked, onChange }: { count: number; picked: readon
               aria-label={FLOW_WEEK_DAY_LABELS[index]}
               onClick={() => toggle(day)}
               className={cn(
-                "grid aspect-square min-h-[44px] place-items-center rounded-full text-[length:var(--ds-type-callout-size)] font-semibold transition-colors duration-150",
+                "grid aspect-square min-h-[44px] place-items-center rounded-full !border-0 text-[length:var(--ds-type-callout-size)] font-semibold transition-colors duration-150",
                 FLOW_FOCUS_RING,
                 on
-                  ? "bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
-                  : "bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
+                  ? "!bg-[rgb(var(--ds-accent-fill-rgb))] text-white"
+                  : "!bg-[rgb(var(--ds-s1-rgb))] text-[rgb(var(--ds-secondary-rgb))]",
               )}
             >
               {FLOW_WEEK_DAY_LABELS[index]?.[0]}
@@ -292,7 +292,7 @@ function WeekPicker({ count, picked, onChange }: { count: number; picked: readon
       <button
         type="button"
         onClick={() => onChange(flowSpreadDays(count).map((index) => FLOW_WEEK_DAYS[index] as string))}
-        className={cn("mt-2 min-h-[44px] rounded-full bg-[rgb(var(--ds-s2-rgb))] px-4 text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]", FLOW_FOCUS_RING)}
+        className={cn("mt-2 min-h-[44px] rounded-full !border-0 !bg-[rgb(var(--ds-s2-rgb))] px-4 text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-ink-rgb))]", FLOW_FOCUS_RING)}
       >
         Spread them out for me
       </button>
@@ -453,7 +453,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
             aria-checked={acknowledged}
             data-flow-safety-ack="true"
             onClick={() => onWrite(applyFlowSafetyAcknowledgment(ctx, !acknowledged))}
-            className={cn("mt-4 flex min-h-[56px] w-full items-start gap-3 rounded-2xl bg-[rgb(var(--ds-s1-rgb))] px-4 py-3 text-left", FLOW_FOCUS_RING)}
+            className={cn("mt-4 flex min-h-[56px] w-full items-start gap-3 rounded-2xl !border-0 !bg-[rgb(var(--ds-s1-rgb))] px-4 py-3 text-left", FLOW_FOCUS_RING)}
           >
             <span
               aria-hidden="true"
@@ -492,7 +492,7 @@ export function QuestionFlow({ question, ctx, progress, onWrite, onContinue, onB
         <p className="text-[length:var(--ds-type-callout-size)] font-semibold text-[rgb(var(--ds-accent-text-rgb))]" data-flow-section-label="true">
           {progress.label.split(" · ")[0]} <span className="font-medium text-[rgb(var(--ds-muted-rgb))]">· {progress.label.split(" · ")[1]}</span>
         </p>
-        <h1 className="ds-title mt-1.5 text-[rgb(var(--ds-ink-rgb))]" id="flow-question-title" tabIndex={-1}>
+        <h1 className="ds-title mt-1.5 text-[rgb(var(--ds-ink-rgb))] outline-none" id="flow-question-title" tabIndex={-1}>
           {question.prompt}
         </h1>
         {question.sub ? (

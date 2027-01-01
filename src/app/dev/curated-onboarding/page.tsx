@@ -91,13 +91,17 @@ const CORE_SAMPLE_ANSWERS: Array<[string, FlowAnswer]> = [
   ["symptoms", ["none"]],
 ];
 
-function coreSampleResponses() {
+/** `unanswered` leaves that one screen blank (so its capture shows the empty state); `pain` opens the joints screen. */
+function coreSampleResponses(options: { unanswered?: string; pain?: boolean } = {}) {
   let ctx: FlowContext = { responses: {}, weightUnit: null };
-  for (const [id, value] of CORE_SAMPLE_ANSWERS) {
+  for (const [id, rawValue] of CORE_SAMPLE_ANSWERS) {
+    if (id === options.unanswered) continue;
+    const value = id === "pain" && options.pain ? "yes" : rawValue;
     const question = getFlowQuestion(id);
     if (question) ctx = applyFlowAnswer(question, ctx, value);
   }
-  return applyFlowSafetyAcknowledgment(ctx, true).responses as CuratedPreviewFlow["responses"];
+  if (options.unanswered !== "symptoms") ctx = applyFlowSafetyAcknowledgment(ctx, true);
+  return ctx.responses as CuratedPreviewFlow["responses"];
 }
 
 function resolvePreviewFlow(screen: string | undefined): CuratedPreviewFlow | undefined {
@@ -108,7 +112,7 @@ function resolvePreviewFlow(screen: string | undefined): CuratedPreviewFlow | un
   if (screen.startsWith("q:")) {
     const question = getFlowQuestion(screen.slice(2));
     if (!question) return undefined;
-    return { flow: { depth: question.phase === "core" ? "core" : "full", questionId: question.id, weightUnit: "lb" }, responses: question.phase === "core" ? {} : coreSampleResponses() };
+    return { flow: { depth: question.phase === "core" ? "core" : "full", questionId: question.id, weightUnit: "lb" }, responses: coreSampleResponses({ unanswered: question.id, pain: question.id === "joints" }) };
   }
   return undefined;
 }
