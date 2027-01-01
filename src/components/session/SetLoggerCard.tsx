@@ -1062,6 +1062,7 @@ export function SetLoggerCard({
       if (queued) {
         toast.success(message);
       } else {
+        haptic("warn");
         toast.error(message);
       }
       releaseLogRequest();
@@ -1127,6 +1128,7 @@ export function SetLoggerCard({
         if (queued) {
           toast.success(message);
         } else {
+          haptic("warn");
           toast.error(message);
         }
         releaseLogRequest();
@@ -1189,6 +1191,7 @@ export function SetLoggerCard({
       if (queued) {
         toast.success(message);
       } else {
+        haptic("warn");
         toast.error(message);
       }
       releaseLogRequest();

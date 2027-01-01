@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/cn";
 import {
   REST_TIMER_STEP_SECONDS,
@@ -119,6 +120,14 @@ export function RestTimer({
   const remaining = getRestRemainingSeconds(state, now);
   const done = remaining <= 0;
   const progress = getRestProgress(state, now);
+  // v6 PR 11: a buzz when the rest ends while this card is showing (a timer restored already done stays quiet).
+  const wasDoneRef = useRef(done);
+  useEffect(() => {
+    if (done && !wasDoneRef.current) {
+      haptic("ok");
+    }
+    wasDoneRef.current = done;
+  }, [done]);
 
   return (
     <div

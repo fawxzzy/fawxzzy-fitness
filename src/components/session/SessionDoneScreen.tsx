@@ -7,6 +7,7 @@
 //   review: the workout is still open. The dock offers "Back to it" and "Save workout"; the note and the plan switch are live.
 //   saved:  the workout is saved. The same facts, read-only, with the note that was saved.
 import { useEffect, useMemo, useState } from "react";
+import { haptic } from "@/lib/haptics";
 import { motion, useReducedMotion } from "motion/react";
 import { BodyMapPanel } from "@/components/body-map/BodyMapPanel";
 import { AppButton } from "@/components/ui/AppButton";
@@ -122,6 +123,11 @@ export function SessionDoneScreen({
   );
   const worked = useMemo(() => buildWorkedMuscles(exercises), [exercises]);
   const newBests = useMemo(() => buildNewBests({ exercises, priorBests: context.priorBests, unit }), [context.priorBests, exercises, unit]);
+  // v6 PR 11: the done screen buzzes once when it opens with a new best.
+  const hasNewBests = newBests.length > 0;
+  useEffect(() => {
+    if (hasNewBests) haptic("pr");
+  }, [hasNewBests]);
   const nextRows = useMemo(() => buildNextTimeRows(exercises, unit), [exercises, unit]);
   const applicable = useMemo(() => applicableNextTimeRows(nextRows), [nextRows]);
   const cooldown = useMemo(() => pickCooldownStretches(worked.muscles, stretches, 3), [stretches, worked.muscles]);
