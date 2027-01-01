@@ -28,7 +28,7 @@ import {
 } from "../analytics.ts";
 import { CURATED_FORM_STEP_ORDER } from "../constants.ts";
 import { createCuratedOnboardingState } from "../fixtures.ts";
-import { getFlowQuestionStepId, getVisibleFlowQuestions } from "../flow.ts";
+import { getFlowQuestion, getFlowQuestionStepId, getVisibleFlowQuestions } from "../flow.ts";
 import {
   deriveCuratedEngineData,
   getCuratedIntakeSection,
@@ -67,6 +67,7 @@ import type {
   CuratedIntakeResponse,
   CuratedIntakeResponses,
   CuratedOnboardingData,
+  CuratedFlowState,
   CuratedGenerationStatus,
   CuratedOnboardingState,
   CuratedStepId,
@@ -94,6 +95,17 @@ type CuratedOnboardingShellProps = {
    * ready, blocked, failed and create-notice screens can be captured without the server actions.
    */
   previewHandoff?: CuratedPreviewHandoff;
+  /**
+   * Dev QA only (needs `previewOnly`): open on a chosen setup screen with chosen answers, ignoring anything saved on
+   * the device, so the start screen, any question and the checkpoint can be captured without tapping through.
+   */
+  previewFlow?: CuratedPreviewFlow;
+};
+
+/** `flow: null` is the start screen. `responses` are questionnaire answers (repo ids) applied before the screen opens. */
+export type CuratedPreviewFlow = {
+  flow: CuratedFlowState | null;
+  responses?: Record<string, string | string[] | boolean>;
 };
 
 export type CuratedPreviewHandoff = {
@@ -144,8 +156,10 @@ export function CuratedOnboardingShell({
   sampleHref = null,
   openOptional = false,
   previewHandoff,
+  previewFlow,
 }: CuratedOnboardingShellProps) {
   const previewHandoffRef = useRef(previewOnly ? previewHandoff : undefined);
+  const previewFlowRef = useRef(previewOnly ? previewFlow : undefined);
   const router = useRouter();
   const [state, dispatch] = useReducer(curatedOnboardingReducer, undefined, () => createCuratedOnboardingState());
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -191,6 +205,24 @@ export function CuratedOnboardingShell({
       setGeneratedPlan(handoffPreview.plan);
       setFailure(handoffPreview.failure);
       setCreateNotice(handoffPreview.notice);
+      setHasHydrated(true);
+      return;
+    }
+
+    const flowPreview = previewFlowRef.current;
+    if (flowPreview) {
+      const base = withCuratedIdentity(createCuratedOnboardingState(), userEmail, userName);
+      const responses = flowPreview.responses ?? {};
+      const question = flowPreview.flow?.questionId ? getFlowQuestion(flowPreview.flow.questionId) : null;
+      const stepId = flowPreview.flow ? (question ? getFlowQuestionStepId(question) : "review") : base.draft.stepId;
+      dispatch({
+        type: "hydrate",
+        state: {
+          ...base,
+          draft: { ...base.draft, stepId, data: { ...base.draft.data, ...deriveCuratedEngineData(responses, base.draft.data), intakeResponses: responses } },
+          ...(flowPreview.flow ? { flow: flowPreview.flow } : {}),
+        },
+      });
       setHasHydrated(true);
       return;
     }
@@ -258,7 +290,8 @@ export function CuratedOnboardingShell({
   }, [completionSource, hasHydrated, state.draft.draftId, state.draft.stepId, state.lifecycle.intakeStatus, userId]);
 
   useEffect(() => {
-    if (!hasHydrated) {
+    // A dev flow preview never writes to the device, so captures stay repeatable.
+    if (!hasHydrated || previewFlowRef.current) {
       return;
     }
 
