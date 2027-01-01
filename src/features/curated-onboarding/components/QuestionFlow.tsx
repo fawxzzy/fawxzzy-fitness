@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { BottomActionSingle, BottomActionSplit } from "@/components/layout/CanonicalBottomActions";
 import { BottomDockButton } from "@/components/layout/BottomDockButton";
 import { BodyMap } from "@/components/body-map/BodyMap";
@@ -306,14 +306,16 @@ function NumberFields({ question, ctx, onChange }: { question: FlowQuestion; ctx
   const [draft, setDraft] = useState<Record<string, string>>(
     stored && typeof stored === "object" && !Array.isArray(stored) ? { ...stored } : {},
   );
+  const uid = useId();
   return (
     <div className="mt-2 grid gap-3">
       {fields.map((field) => (
-        <label key={field.key} className="grid gap-1.5">
-          <span className="text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-secondary-rgb))]">
+        <div key={field.key} className="grid gap-1.5">
+          <label htmlFor={`${uid}-${field.key}`} className="text-[length:var(--ds-type-callout-size)] text-[rgb(var(--ds-secondary-rgb))]">
             {field.label} ({field.unit})
-          </span>
+          </label>
           <input
+            id={`${uid}-${field.key}`}
             inputMode="decimal"
             autoComplete="off"
             enterKeyHint="done"
@@ -326,7 +328,7 @@ function NumberFields({ question, ctx, onChange }: { question: FlowQuestion; ctx
             }}
             className="h-[52px] w-full rounded-2xl bg-[rgb(var(--ds-s2-rgb))] px-4 text-[17px] text-[rgb(var(--ds-ink-rgb))] outline-none placeholder:text-[rgb(var(--ds-muted-rgb))] focus-visible:shadow-[0_0_0_2px_rgb(var(--ds-accent-text-rgb)/0.7)]"
           />
-        </label>
+        </div>
       ))}
     </div>
   );

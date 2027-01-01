@@ -52,7 +52,7 @@ test('every drive step named in the plan is implemented by run.mjs', async () =>
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
   for (const step of new Set(SCENARIO_PLAN.flatMap((entry) => entry.drive))) {
-    assert.ok(source.includes(`'${step}': async`), `drive step ${step} has an implementation in run.mjs`);
+    assert.ok(source.includes(`'${step}': async`) || source.includes(`DRIVE_STEPS['${step}'] = async`), `drive step ${step} has an implementation in run.mjs`);
   }
 });
 
