@@ -62,8 +62,11 @@ export function resolveCuratedRoutineMenuOption(args: {
 export function getMissingCoreQuestionIds(responses: CuratedIntakeResponses) {
   return CURATED_CORE_QUESTION_IDS.filter((id) => {
     const question = getCuratedQuestion(id);
+    // `required` keeps this as strict as the questionnaire was: an optional follow-up such as the joint list
+    // (painDetails) is asked by the flow screen but never blocks the server, exactly as before.
     return Boolean(
       question
+      && question.required
       && isCuratedQuestionVisible(question, responses)
       && !hasCuratedQuestionResponse(question, responses),
     );
