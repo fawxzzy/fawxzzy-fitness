@@ -11,6 +11,7 @@ import { haptic } from "@/lib/haptics";
 import { motion, useReducedMotion } from "motion/react";
 import { BodyMapPanel } from "@/components/body-map/BodyMapPanel";
 import { AppButton } from "@/components/ui/AppButton";
+import { CountUpNumber } from "@/components/ui/CountUpNumber";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/cn";
@@ -26,6 +27,7 @@ import {
   buildRecapText,
   buildWorkedMuscles,
   countLoggedSets,
+  type DoneNumber,
   pickCooldownStretches,
   sumWeightLifted,
   type DoneExercise,
@@ -49,6 +51,22 @@ export type SessionDoneScreenProps = {
   planUpdatedCount?: number;
   onUndoPlanUpdate?: (() => void) | null;
 };
+
+function formatThousands(value: number) {
+  return value.toLocaleString("en-US");
+}
+
+/** The sets and weight-lifted numbers count up when the screen opens; time and the change text stay as written. */
+function renderDoneNumberValue(item: DoneNumber) {
+  if (item.id !== "sets" && item.id !== "weight") {
+    return item.value;
+  }
+  const count = Number(item.value.replace(/,/g, ""));
+  if (!Number.isInteger(count) || count < 0) {
+    return item.value;
+  }
+  return <CountUpNumber value={count} format={formatThousands} data-testid={`done-number-${item.id}`} />;
+}
 
 function SectionTitle({ children }: { children: string }) {
   return <h3 className="m-0 text-base font-semibold text-text">{children}</h3>;
@@ -169,7 +187,7 @@ export function SessionDoneScreen({
       <dl data-done-numbers="true" className="m-0 grid grid-cols-2 gap-2">
         {numbers.map((item) => (
           <div key={item.id} data-done-number={item.id} className="grid gap-0.5 rounded-2xl border border-border px-4 py-3">
-            <dd className="m-0 text-2xl font-bold leading-none text-text">{item.value}</dd>
+            <dd className="m-0 text-2xl font-bold leading-none text-text">{renderDoneNumberValue(item)}</dd>
             <dt className="text-sm text-muted">{item.label}</dt>
           </div>
         ))}

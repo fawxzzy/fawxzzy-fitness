@@ -12,6 +12,7 @@ import Link from "next/link";
 import { AppButton } from "@/components/ui/AppButton";
 import { getAppButtonClassName } from "@/components/ui/appButtonClasses";
 import { CardEmptyState } from "@/components/ui/card-system";
+import { RiseIn } from "@/components/ui/RiseIn";
 import { SkeletonRow } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/ToastProvider";
 import { appTokens } from "@/components/ui/app/tokens";
@@ -806,8 +807,9 @@ export function HistorySessionsClient({
               ? (weeklyProgressByWeekStart.get(sessionWeekStart) ?? null)
               : null;
             return (
-              <li
+              <RiseIn
                 key={session.id}
+                index={filteredIndex}
                 className={cn(startsNewWeekGroup && historicalWeeklySummary ? "grid gap-2 pt-4" : undefined)}
               >
                 {startsNewWeekGroup && historicalWeeklySummary ? (
@@ -827,7 +829,7 @@ export function HistorySessionsClient({
                   viewMode={viewMode}
                   href={sessionHrefOverrides?.[session.id] ?? `/history/${session.id}?returnTab=sessions`}
                 />
-              </li>
+              </RiseIn>
             );
           })}
         </ul>
