@@ -19,6 +19,7 @@ const copied = [
   "Event",
   "CustomEvent",
   "StorageEvent",
+  "SVGElement",
   "HTMLFormElement",
   "SubmitEvent",
   "KeyboardEvent",

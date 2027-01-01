@@ -254,7 +254,7 @@ test("Session: a double tap on Finish saves once, shows a busy button, then the 
 });
 
 // DESIGN #1 (2026-11-26): a saved workout stays on a summary with Done (back to Today) and View in History.
-test("Session: a saved workout shows the done screen with its numbers, Done and View in History", () => {
+test("Session: a saved workout shows the done screen with its numbers, Done and View in History", async () => {
   const set = { session_exercise_id: "a", user_id: "u1", is_warmup: false, notes: null, duration_seconds: null, distance: null, distance_unit: null, calories: null, rpe: null, weight_unit: "lbs" as const };
   renderSession({
     initialIsSessionCompleted: true,
@@ -268,9 +268,11 @@ test("Session: a saved workout shows the done screen with its numbers, Done and 
   assert.ok(card, "the done screen shows in saved mode");
   assert.ok(within(card).getByText("Workout saved"));
   assert.ok(within(card).getByText("45 min"));
-  assert.ok(within(card).getByText("2,025"));
+  // The done numbers count up from 0 (v6 PR 11), so wait for the count to land; data-count-up holds the final value at once.
+  assert.equal((within(card).getByTestId("done-number-weight") as HTMLElement).getAttribute("data-count-up"), "2025");
+  await waitFor(() => assert.ok(within(card).getByText("2,025")));
   assert.ok(within(card).getByText("lb lifted"));
-  assert.ok(within(card).getByText("2"));
+  await waitFor(() => assert.ok(within(card).getByText("2")));
   assert.ok(screen.getByRole("button", { name: "Done" }));
   assert.equal(screen.getByRole("link", { name: "View in History" }).getAttribute("href"), "/history/s1?returnTab=sessions");
   assert.equal(screen.queryByRole("button", { name: "Finish" }), null);
