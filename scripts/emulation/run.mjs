@@ -534,7 +534,7 @@ const DRIVE_STEPS = {
   // puts it back, Re-test answers, the rules sheet opens from the sheet, and logging a set 15% over the plan asks "Make X your new
   // working weight?" (Just for today, then Undo). Actions are mocked by the fixture: no server, no writes.
   'workout-v6-weight': async ({ page, preset, shoot }) => {
-    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click()); } };
+    const press = async (loc) => { try { await loc.click({ timeout: 2500 }); } catch (e) { if (preset.engine !== 'webkit') throw e; await loc.evaluate((el) => el.click(), undefined, { timeout: 4000 }).catch((err) => { throw new Error(`press ${String(loc)}: ${String(err?.message ?? err).split(String.fromCharCode(10))[0]}`); }); } };
     const sheet = '[data-exercise-more-sheet="true"]';
     await press(page.locator('[data-workout-more="true"]'));
     await waitSel(page, sheet, { state: 'visible', timeout: 4000 });
@@ -559,11 +559,10 @@ const DRIVE_STEPS = {
     need(await page.locator(rulesSheet + ' h3').count() >= 4, 'the rules sheet has no sections');
     await sleep(MS.step);
     await shoot('working-weight-rules');
-    // Escape first (the keyboard path); when WebKit on a slow runner has not closed it, use the visible Close button, then wait longer.
+    // Escape closes the sheet. A closing sheet stays in the DOM (inert, data-sheet-state="closing") until the exit animation ends, and
+    // WebKit on a slow CI runner can hold that for seconds, so "closed" means gone OR closing, not only detached.
     await page.keyboard.press('Escape');
-    const closedByKey = await page.waitForSelector(rulesSheet, { state: 'detached', timeout: 2500 }).then(() => true, () => false);
-    if (!closedByKey) await press(page.locator(rulesSheet + ' [data-sheet-close]'));
-    await waitSel(page, rulesSheet, { state: 'detached', timeout: 8000 });
+    await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !el || el.closest('[data-sheet-root]')?.getAttribute('data-sheet-state') === 'closing'; }, rulesSheet, { timeout: 8000 }).catch(() => { throw new Error('the rules sheet did not close on Escape (' + rulesSheet + ' still open after 8000 ms)'); });
     await press(page.locator(change + ' [data-testid="working-weight-retest"]'));
     await page.getByText(/test set to find your weight/i).waitFor({ state: 'visible', timeout: 4000 });
     await press(page.locator(change + ' [data-testid="working-weight-save"]'));
