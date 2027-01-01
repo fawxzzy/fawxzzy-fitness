@@ -85,7 +85,7 @@ test("Today's dock has ONE primary; Switch day is a text link that never shares 
   assert.match(picker, /data-today-switch-day-link="true"/);
   assert.match(picker, /min-h-11/, "the link is a 44px target");
   assert.equal((picker.match(/id="today-day-picker"/g) ?? []).length, 2);
-  assert.match(picker, /<TodayExerciseCard\s+exercise=\{exercise\}\s+surface="today"\s+compact/);
+  assert.match(picker, /<TodayExerciseList\s+exercises=\{selectedDay\.exercises\}/);
 
   const page = readSource("./page.tsx");
   assert.doesNotMatch(page, /BottomActionSplit|ConfirmedServerFormButton/);
