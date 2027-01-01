@@ -111,6 +111,10 @@ export type CuratedPreviewHandoff = {
 // (the default 0.92fr/1.78fr split wraps it to two lines at 390px).
 const HANDOFF_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]";
 
+// "Change my answers" and "Start with this plan" are about the same width, so the plan screen splits the dock evenly; the
+// 0.85/1.15 split above wrapped "Change my answers" to two lines at 393px.
+const REVEAL_SPLIT_CLASS_NAME = "!grid-cols-[minmax(0,1fr)_minmax(0,1fr)]";
+
 type SaveState = "idle" | "saving" | "saved" | "error";
 type CompletionSource = "fresh" | "resumed";
 
@@ -625,6 +629,7 @@ export function CuratedOnboardingShell({
     <BottomDockButton
       type="button"
       intent="positive"
+      className="!px-2"
       disabled={(previewOnly && !previewHandoff) || !generatedPlan || state.lifecycle.generationStatus !== "ready" || layoutBusy}
       loading={generationIsLoading}
       loadingLabel={isCreatingDraft ? "Starting your plan" : "Building your plan"}
@@ -640,7 +645,7 @@ export function CuratedOnboardingShell({
     </BottomDockButton>
   );
   const changeAnswersButton = (
-    <BottomDockButton type="button" intent="toggleInactive" disabled={layoutBusy} onClick={handleEditSetup}>
+    <BottomDockButton type="button" intent="toggleInactive" className="!px-2" disabled={layoutBusy} onClick={handleEditSetup}>
       Change my answers
     </BottomDockButton>
   );
@@ -665,7 +670,7 @@ export function CuratedOnboardingShell({
         />
       )
     ) : generatedPlan ? (
-      <BottomActionSplit className={HANDOFF_SPLIT_CLASS_NAME} secondary={changeAnswersButton} primary={createDraftButton} />
+      <BottomActionSplit className={REVEAL_SPLIT_CLASS_NAME} secondary={changeAnswersButton} primary={createDraftButton} />
     ) : (
       <BottomActionSingle>{createDraftButton}</BottomActionSingle>
     )

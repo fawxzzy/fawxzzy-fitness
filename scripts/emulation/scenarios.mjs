@@ -16,6 +16,9 @@
  * 'menu-outside-tap' (the closing tap is swallowed), 'menu-reduced-motion' (slide and stagger off), 'workout-header' (no menu
  * button, Pause pill), 'running-pill' / 'running-pill-hidden' (the bottom pill from the active-session hint); 'keyboard-open' focuses the first logger input and shrinks the layout viewport by
  * the preset's keyboard height, the way a soft keyboard does on Android Chrome and iOS Safari standalone.
+ * 'plan-building' (ring, percent, live line and check list follow the mock server's real answer, then the reveal shows),
+ * 'plan-reveal' (staggered sections, plain words), 'plan-layout' (a weekly layout chip rebuilds the plan through the planner),
+ * 'plan-start' ("Start with this plan"), 'plan-change-answers' ("Change my answers"), 'plan-reduced-motion' (no stagger, no ring).
  * 'body-map-flip' turns the body figure with its "Show back / Show front" button and shoots both sides; 'body-map-keyboard'
  * lights a muscle from the keyboard (Tab focus, Enter) and checks `aria-pressed` followed.
  *
@@ -38,6 +41,10 @@ export const SCENARIO_PLAN = [
   { id: 'auth:login-remembered-password', drive: ['keyboard-open'] },
   { id: 'dev:detail-header-long-title-chip', route: '/dev/detail-screens?screen=routine-home&long=1', assertions: [{ kind: 'selector', value: '[data-screen-header="detail"] [data-screen-header-trailing]' }], drive: ['detail-header', 'menu-open', 'menu-tab-entry'], currentRow: 'Routines' },
   { id: 'dev:body-map', route: '/dev/body-map', assertions: [{ kind: 'selector', value: '[data-body-map-gallery]' }], drive: ['body-map-keyboard', 'body-map-flip'] },
+  // v6 PR 6: the plan building screen and the reveal (fixtures use the real planner; the mock server answers after 2.4 s).
+  { id: 'dev:plan-building', route: '/dev/curated-onboarding?handoff=building', assertions: [{ kind: 'selector', value: '[data-plan-building]' }], drive: ['plan-building'] },
+  { id: 'dev:plan-reveal', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-reveal', 'plan-layout', 'plan-start', 'plan-reduced-motion'] },
+  { id: 'dev:plan-change-answers', route: '/dev/curated-onboarding?handoff=ready', assertions: [{ kind: 'selector', value: '[data-plan-reveal]' }], drive: ['plan-change-answers'] },
   { id: 'signed-in:exercise-detail-weighted-strength', drive: ['body-map-flip'] }
 ];
 
