@@ -45,7 +45,7 @@ export function HistoryOverviewV6({ overview, unit = "lbs" }: { overview: Histor
                 className="w-full rounded-t-md bg-[rgb(var(--accent))]"
                 style={{ height: `${week.lifted > 0 ? Math.max(6, Math.round((week.lifted / max) * 100)) : 2}%`, opacity: week.isCurrent ? 1 : 0.55 }}
               />
-              <span aria-hidden="true" className="text-[0.65rem] text-muted">{week.label}</span>
+              <span aria-hidden="true" className="text-xs text-muted">{week.label}</span>
             </li>
           ))}
         </ol>

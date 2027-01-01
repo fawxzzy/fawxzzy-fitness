@@ -63,17 +63,17 @@ function CheckBurst() {
       initial={reduceMotion ? false : { scale: 0.4, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={spring}
-      className="relative flex h-16 w-16 items-center justify-center rounded-full bg-[rgb(var(--ds-accent-rgb)/0.16)]"
+      className="relative flex h-16 w-16 items-center justify-center rounded-full bg-[rgb(var(--accent)/0.16)]"
     >
       {reduceMotion ? null : (
         <motion.span
-          className="absolute inset-0 rounded-full border-2 border-[rgb(var(--ds-accent-rgb)/0.55)]"
+          className="absolute inset-0 rounded-full border-2 border-[rgb(var(--accent)/0.55)]"
           initial={{ scale: 0.7, opacity: 0.9 }}
           animate={{ scale: 1.6, opacity: 0 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
         />
       )}
-      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" style={{ stroke: "rgb(var(--ds-accent-rgb))" }} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" style={{ stroke: "rgb(var(--accent))" }} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
         <path d="M5 12.5l4.5 4.5L19 7.5" data-done-check-path="true" />
       </svg>
     </motion.div>
@@ -198,7 +198,7 @@ export function SessionDoneScreen({
               <li key={row.sessionExerciseId} data-done-next-row={row.kind} className="grid gap-0.5 rounded-2xl border border-border px-4 py-2.5">
                 <span className="flex min-w-0 items-baseline justify-between gap-3">
                   <span className="min-w-0 truncate text-base font-semibold text-text">{row.name}</span>
-                  <span className={cn("shrink-0 text-base font-semibold", row.kind === "up" ? "text-[rgb(var(--ds-accent-rgb))]" : "text-muted")}>
+                  <span className={cn("shrink-0 text-base font-semibold", row.kind === "up" ? "text-[rgb(var(--accent))]" : "text-muted")}>
                     {row.targetText ?? "Stay"}
                   </span>
                 </span>
@@ -217,8 +217,8 @@ export function SessionDoneScreen({
                 data-done-update-plan="true"
                 onClick={() => onUpdatePlanChange(!updatePlan)}
                 className={cn(
-                  "relative h-8 w-14 shrink-0 rounded-full border border-border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--ds-accent-rgb)/0.6)]",
-                  updatePlan ? "bg-[rgb(var(--ds-accent-rgb)/0.85)]" : "bg-[rgb(var(--surface-1-rgb)/0.6)]",
+                  "relative h-8 w-14 shrink-0 rounded-full border border-border transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent)/0.6)]",
+                  updatePlan ? "bg-[rgb(var(--accent)/0.85)]" : "bg-[rgb(var(--surface-1-rgb)/0.6)]",
                 )}
               >
                 <span
@@ -273,7 +273,7 @@ export function SessionDoneScreen({
             rows={3}
             placeholder="How did it go?"
             onChange={(event) => onNoteChange(event.target.value)}
-            className="w-full resize-none rounded-2xl border border-border bg-transparent px-4 py-3 text-base text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--ds-accent-rgb)/0.6)]"
+            className="w-full resize-none rounded-2xl border border-border bg-transparent px-4 py-3 text-base text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent)/0.6)]"
           />
         ) : (
           <p data-done-note-saved="true" className="m-0 text-base text-muted">{savedNote || "No note."}</p>
