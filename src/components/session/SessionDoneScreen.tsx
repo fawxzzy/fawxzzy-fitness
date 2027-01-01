@@ -74,12 +74,7 @@ function CheckBurst() {
         />
       )}
       <svg viewBox="0 0 24 24" width="34" height="34" fill="none" style={{ stroke: "rgb(var(--ds-accent-rgb))" }} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-        <motion.path
-          d="M5 12.5l4.5 4.5L19 7.5"
-          initial={reduceMotion ? false : { pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={reduceMotion ? { duration: 0 } : { delay: 0.12, duration: 0.4, ease: "easeOut" }}
-        />
+        <path d="M5 12.5l4.5 4.5L19 7.5" data-done-check-path="true" />
       </svg>
     </motion.div>
   );
